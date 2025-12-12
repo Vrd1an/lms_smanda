@@ -1,0 +1,20 @@
+{
+    "name": "elig/lms",
+    "description": "proyek kp",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Elg\\Lms\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Ferdian",
+            "email": "ferdian@example.com"
+        }
+    ],
+    "minimum-stability": "stable",
+    "require": {
+        "phpoffice/phpspreadsheet": "^5.3"
+    }
+}
