@@ -41,11 +41,13 @@ require_once '../includes/header.php';
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Dashboard</title>
-    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png" type="image/png">
+    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png"
+        type="image/png">
     <style>
         :root {
             --primary-color: #4e73df;
@@ -54,40 +56,40 @@ require_once '../includes/header.php';
             --dark-color: #5a5c69;
             --light-color: #f8f9fc;
         }
-        
+
         body {
             font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             background-color: #f8f9fc;
             color: #333;
             line-height: 1.6;
         }
-        
+
         .dashboard {
             max-width: 1200px;
             margin: 2rem auto;
             padding: 0 1rem;
         }
-        
+
         .dashboard-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 2rem;
         }
-        
+
         .dashboard-header h2 {
             font-size: 1.75rem;
             color: var(--dark-color);
             font-weight: 700;
         }
-        
+
         .stats {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
             gap: 1.5rem;
             margin-bottom: 3rem;
         }
-        
+
         .stat-card {
             background: white;
             border-radius: 0.35rem;
@@ -97,11 +99,11 @@ require_once '../includes/header.php';
             overflow: hidden;
             transition: transform 0.3s ease;
         }
-        
+
         .stat-card:hover {
             transform: translateY(-5px);
         }
-        
+
         .stat-card::before {
             content: '';
             position: absolute;
@@ -110,19 +112,19 @@ require_once '../includes/header.php';
             width: 100%;
             height: 0.25rem;
         }
-        
+
         .stat-card.courses::before {
             background-color: var(--primary-color);
         }
-        
+
         .stat-card.assignments::before {
             background-color: var(--secondary-color);
         }
-        
+
         .stat-card.submissions::before {
             background-color: var(--accent-color);
         }
-        
+
         .stat-card h3 {
             color: var(--dark-color);
             font-size: 1rem;
@@ -130,25 +132,25 @@ require_once '../includes/header.php';
             text-transform: uppercase;
             margin-bottom: 0.5rem;
         }
-        
+
         .stat-card p {
             font-size: 2rem;
             font-weight: 700;
             margin: 0;
         }
-        
+
         .stat-info {
             font-size: 0.9rem;
             color: #6c757d;
             margin-top: 0.5rem;
         }
-        
+
         .quick-links {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
             gap: 1.5rem;
         }
-        
+
         .btn {
             display: flex;
             align-items: center;
@@ -162,23 +164,23 @@ require_once '../includes/header.php';
             box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.1);
             transition: all 0.3s ease;
         }
-        
+
         .btn:hover {
             transform: translateY(-3px);
             box-shadow: 0 0.5rem 1.5rem 0 rgba(58, 59, 69, 0.2);
             color: var(--primary-color);
         }
-        
+
         .btn i {
             margin-right: 0.5rem;
             font-size: 1.25rem;
         }
-        
+
         @media (max-width: 768px) {
             .stats {
                 grid-template-columns: 1fr;
             }
-            
+
             .dashboard-header {
                 flex-direction: column;
                 align-items: flex-start;
@@ -188,15 +190,16 @@ require_once '../includes/header.php';
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
 </head>
+
 <body>
     <div class="dashboard">
         <div class="dashboard-header">
             <h2><i class="fas fa-user-graduate"></i> Student Dashboard</h2>
             <div class="user-info">
-                Welcome, <?php echo htmlspecialchars($_SESSION['username']); ?>!
+                Welcome, <?php echo htmlspecialchars($_SESSION['full_name']); ?>!
             </div>
         </div>
-        
+
         <div class="stats">
             <div class="stat-card courses">
                 <h3><i class="fas fa-book-open"></i> My Courses</h3>
@@ -214,7 +217,7 @@ require_once '../includes/header.php';
                 <p class="stat-info">Assignments completed</p>
             </div>
         </div>
-        
+
         <div class="quick-links">
             <a href="courses.php" class="btn">
                 <i class="fas fa-book"></i> My Courses
@@ -230,4 +233,5 @@ require_once '../includes/header.php';
 
     <?php require_once '../includes/footer.php'; ?>
 </body>
+
 </html>

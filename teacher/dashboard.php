@@ -180,7 +180,7 @@ require_once '../includes/header.php';
         <div class="dashboard-header">
             <h2><i class="fas fa-chalkboard-teacher"></i> Teacher Dashboard</h2>
             <div class="user-info">
-                Welcome, <?php echo htmlspecialchars($_SESSION['username']); ?>!
+                Welcome, <?php echo htmlspecialchars($_SESSION['full_name']); ?>
             </div>
         </div>
         

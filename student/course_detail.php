@@ -2,7 +2,6 @@
 require_once '../includes/auth_check.php';
 require_once '../config/database.php';
 
-// Pastikan hanya siswa yang bisa mengakses
 if (!isStudent()) {
     header('Location: ../auth/unauthorized.php');
     exit();
@@ -15,162 +14,271 @@ if (!isset($_GET['id'])) {
     exit();
 }
 
-$course_id = $_GET['id'];
+$course_id = (int) $_GET['id'];
 
-try {
-    // Cek apakah siswa terdaftar
-    $check = $pdo->prepare("SELECT * FROM enrollments WHERE student_id = ? AND course_id = ?");
-    $check->execute([$student_id, $course_id]);
+/* ================= VALIDASI KURSUS ================= */
+$stmt = $pdo->prepare("
+    SELECT 
+        c.*,
+        u.full_name AS teacher_name
+    FROM courses c
+    JOIN users u ON u.id = c.teacher_id
+    WHERE c.id = ?
+");
+$stmt->execute([$course_id]);
+$course = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($check->rowCount() === 0) {
-        $_SESSION['error'] = "Anda tidak terdaftar di mata pelajaran ini.";
-        header('Location: student_courses.php');
-        exit();
-    }
+if (!$course) {
+    header('Location: ../auth/unauthorized.php');
+    exit();
+}
 
-    // Ambil detail kursus
+/* ================= CEK SISWA TERDAFTAR ================= */
+$stmt = $pdo->prepare("
+    SELECT 1 FROM enrollments 
+    WHERE course_id = ? AND student_id = ?
+");
+$stmt->execute([$course_id, $student_id]);
+
+if (!$stmt->fetch()) {
+    $_SESSION['error'] = "Anda tidak terdaftar pada mata pelajaran ini.";
+    header("Location: student_courses.php");
+    exit();
+}
+
+/* ================= HANDLE ABSEN ================= */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['attendance_id'])) {
+
+    $attendance_id = (int) $_POST['attendance_id'];
+
+    // cek sudah absen atau belum
     $stmt = $pdo->prepare("
-        SELECT c.course_name, c.description, u.full_name AS teacher_name
-        FROM courses c
-        JOIN users u ON c.teacher_id = u.id
-        WHERE c.id = ?
+        SELECT id FROM attendance_records
+        WHERE attendance_id = ? AND student_id = ?
     ");
-    $stmt->execute([$course_id]);
-    $course = $stmt->fetch();
+    $stmt->execute([$attendance_id, $student_id]);
 
-    if (!$course) {
-        $_SESSION['error'] = "Mata pelajaran tidak ditemukan.";
-        header('Location: student_courses.php');
-        exit();
+    if ($stmt->fetch()) {
+        $_SESSION['error'] = "Kamu sudah melakukan absensi.";
+    } else {
+
+        $stmt = $pdo->prepare("
+            INSERT INTO attendance_records(attendance_id, student_id, status)
+            VALUES (?, ?, 'present')
+        ");
+        $stmt->execute([$attendance_id, $student_id]);
+
+        $_SESSION['success'] = "Absensi berhasil direkam.";
     }
 
-    // Ambil semua materi
-    $materials = $pdo->prepare("
-        SELECT title, description, file_path, created_at
-        FROM materials
-        WHERE course_id = ?
+    header("Location: course_detail_student.php?id=$course_id");
+    exit();
+}
+
+/* ================= AMBIL SEMUA PERTEMUAN ================= */
+$stmt = $pdo->prepare("
+    SELECT *
+    FROM course_meetings
+    WHERE course_id = ?
+    ORDER BY meeting_number ASC
+");
+$stmt->execute([$course_id]);
+$meetings = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+/* ================= JOIN SEMUA DATA TIAP PERTEMUAN ================= */
+foreach ($meetings as &$m) {
+
+    // materi
+    $stmt = $pdo->prepare("
+        SELECT * FROM materials
+        WHERE course_id = ? AND meeting_number = ?
         ORDER BY created_at DESC
     ");
-    $materials->execute([$course_id]);
-    $materialList = $materials->fetchAll();
+    $stmt->execute([$course_id, $m['meeting_number']]);
+    $m['materials'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-} catch (PDOException $e) {
-    die("Database error: " . $e->getMessage());
+    // tugas
+    $stmt = $pdo->prepare("
+        SELECT * FROM assignments
+        WHERE course_id = ? AND meeting_number = ?
+        ORDER BY created_at DESC
+    ");
+    $stmt->execute([$course_id, $m['meeting_number']]);
+    $m['assignments'] = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // absensi aktif hari ini
+    $stmt = $pdo->prepare("
+        SELECT *
+        FROM attendances
+        WHERE course_id = ?
+          AND meeting_number = ?
+          AND attendance_date = CURDATE()
+          AND is_open = 1
+        LIMIT 1
+    ");
+    $stmt->execute([$course_id, $m['meeting_number']]);
+    $m['attendance'] = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    // cek apakah siswa sudah absen
+    if ($m['attendance']) {
+        $stmt = $pdo->prepare("
+            SELECT id FROM attendance_records
+            WHERE attendance_id = ? AND student_id = ?
+        ");
+        $stmt->execute([$m['attendance']['id'], $student_id]);
+        $m['already_present'] = $stmt->fetch() ? true : false;
+    } else {
+        $m['already_present'] = false;
+    }
 }
+unset($m);
 
 require_once '../includes/header.php';
 ?>
 
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
-    <title>Detail Materi - <?= htmlspecialchars($course['course_name']) ?></title>
-    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png" type="image/png">
+    <title><?= htmlspecialchars($course['course_name']) ?> - Detail Kursus</title>
+
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+
     <style>
         body {
-            background-color: #f5f7fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f7fa
         }
 
-        .container-fluid {
-            max-width: 1000px;
-            margin: auto;
+        .course-header {
+            background: linear-gradient(135deg, #4e73df, #1e3cba);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            margin-bottom: 20px
         }
 
-        .page-title {
-            font-size: 1.75rem;
-            font-weight: 600;
-            color: #2c3e50;
-        }
-
-        .course-meta {
-            color: #7a8ba9;
-        }
-
-        .material-card {
+        .meeting-card {
             background: white;
-            border-radius: 12px;
-            padding: 1.5rem;
-            margin-bottom: 1.5rem;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, .08);
+            margin-bottom: 15px;
+            border: 1px solid #e6ecff
         }
 
-        .material-title {
-            font-weight: 600;
-            font-size: 1.2rem;
-            margin-bottom: 0.25rem;
-        }
-
-        .material-date {
-            font-size: 0.9rem;
-            color: #999;
-            margin-bottom: 1rem;
-        }
-
-        .btn-back {
-            margin-top: 2rem;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 2rem;
-            background: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-        }
-
-        .btn-download {
-            margin-top: 1rem;
-        }
-
-        .material-description {
-            color: #5c6c7f;
+        .file-item {
+            padding: 12px 18px;
+            border-bottom: 1px solid #eee
         }
     </style>
 </head>
+
 <body>
-    <div class="container-fluid py-4">
-        <h1 class="page-title mb-2"><?= htmlspecialchars($course['course_name']) ?></h1>
-        <p class="course-meta mb-4">Pengajar: <strong><?= htmlspecialchars($course['teacher_name']) ?></strong></p>
-        <p class="mb-4 text-muted"><?= htmlspecialchars($course['description'] ?: 'Tidak ada deskripsi untuk kursus ini.') ?></p>
+    <div class="container py-4">
 
-        <hr>
-        <h4 class="mb-3">Daftar Materi</h4>
-
-        <?php if (count($materialList) > 0): ?>
-            <?php foreach ($materialList as $material): ?>
-                <div class="material-card">
-                    <div class="material-title"><?= htmlspecialchars($material['title']) ?></div>
-                    <div class="material-date">
-                        <i class="fas fa-clock me-1"></i> <?= date('d M Y, H:i', strtotime($material['created_at'])) ?>
-                    </div>
-                    <div class="material-description">
-                        <?= nl2br(htmlspecialchars($material['description'] ?: 'Tidak ada deskripsi.')) ?>
-                    </div>
-                    <?php if (!empty($material['file_path'])): ?>
-                        <a href="<?= htmlspecialchars($material['file_path']) ?>" target="_blank" class="btn btn-outline-primary btn-download">
-                            <i class="fas fa-file-download me-1"></i> Lihat/Unduh File
-                        </a>
-                    <?php endif; ?>
+        <div class="course-header">
+            <div class="d-flex justify-content-between">
+                <div>
+                    <h3 class="mb-1"><?= htmlspecialchars($course['course_name']) ?></h3>
+                    <small>Guru: <strong><?= htmlspecialchars($course['teacher_name']) ?></strong></small>
                 </div>
-            <?php endforeach; ?>
-        <?php else: ?>
-            <div class="empty-state">
-                <i class="fas fa-file-alt fa-3x mb-3 text-secondary"></i>
-                <h5>Belum ada materi</h5>
-                <p class="text-muted">Pengajar belum mengunggah materi apapun untuk mata pelajaran ini.</p>
+                <a href="courses.php" class="btn btn-light"><i class="fa fa-arrow-left me-1"></i>Kembali</a>
             </div>
+        </div>
+
+        <?php if (isset($_SESSION['success'])): ?>
+            <div class="alert alert-success"><?php echo $_SESSION['success'];
+            unset($_SESSION['success']); ?></div>
         <?php endif; ?>
 
-        <a href="student_courses.php" class="btn btn-outline-primary btn-back">
-            <i class="fas fa-arrow-left me-1"></i> Kembali ke Mata Pelajaran
-        </a>
-    </div>
+        <?php if (isset($_SESSION['error'])): ?>
+            <div class="alert alert-danger"><?php echo $_SESSION['error'];
+            unset($_SESSION['error']); ?></div>
+        <?php endif; ?>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <?php require_once '../includes/footer.php'; ?>
+        <?php if (count($meetings) > 0): ?>
+            <?php foreach ($meetings as $m): ?>
+
+                <div class="meeting-card p-3">
+
+                    <h5>
+                        Pertemuan <?= $m['meeting_number'] ?> :
+                        <?= htmlspecialchars($m['title']) ?>
+                    </h5>
+                    <p class="text-muted"><?= nl2br(htmlspecialchars($m['description'] ?? '')) ?></p>
+
+                    <!-- ================== ABSENSI ================== -->
+                    <?php if ($m['attendance']): ?>
+                        <div class="alert <?= $m['already_present'] ? 'alert-success' : 'alert-primary' ?>">
+                            <i class="fa fa-calendar-check"></i>
+                            Absensi hari ini —
+                            <strong><?= date('d M Y', strtotime($m['attendance']['attendance_date'])) ?></strong><br>
+
+                            <?php if ($m['already_present']): ?>
+                                Kamu sudah absen ✔
+                            <?php else: ?>
+                                <form method="POST" class="mt-2">
+                                    <input type="hidden" name="attendance_id" value="<?= $m['attendance']['id'] ?>">
+                                    <button class="btn btn-success btn-sm">
+                                        <i class="fa fa-check-circle me-1"></i> Klik untuk Absen
+                                    </button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <!-- ================== MATERI ================== -->
+                    <h6><i class="fa fa-file-alt me-1 text-info"></i> Materi</h6>
+
+                    <?php if (count($m['materials']) > 0): ?>
+                        <?php foreach ($m['materials'] as $mat): ?>
+                            <div class="file-item">
+                                <strong><?= htmlspecialchars($mat['title']) ?></strong><br>
+                                <small class="text-muted"><?= date('d M Y H:i', strtotime($mat['created_at'])) ?></small><br>
+                                <a class="btn btn-outline-primary btn-sm mt-1" target="_blank"
+                                    href="<?= htmlspecialchars($mat['file_path']) ?>">
+                                    Unduh / Lihat
+                                </a>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <p class="text-muted ms-2">Tidak ada materi.</p>
+                    <?php endif; ?>
+
+                    <!-- ================== TUGAS ================== -->
+                    <h6 class="mt-3"><i class="fa fa-tasks me-1 text-warning"></i> Tugas</h6>
+
+                    <?php if (count($m['assignments']) > 0): ?>
+                        <?php foreach ($m['assignments'] as $asg): ?>
+                            <div class="file-item">
+                                <strong><?= htmlspecialchars($asg['title']) ?></strong><br>
+                                <?php if ($asg['due_date']): ?>
+                                    <small class="text-danger">Batas: <?= date('d M Y H:i', strtotime($asg['due_date'])) ?></small><br>
+                                <?php endif; ?>
+
+                                <a href="assignment_detail.php?id=<?= $asg['id'] ?>" class="btn btn-primary btn-sm mt-1">
+                                    Kerjakan Tugas
+                                </a>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <p class="text-muted ms-2">Tidak ada tugas.</p>
+                    <?php endif; ?>
+
+                </div>
+
+            <?php endforeach; ?>
+        <?php else: ?>
+
+            <div class="alert alert-info">
+                Belum ada pertemuan dibuat guru.
+            </div>
+
+        <?php endif; ?>
+
+        <?php require_once '../includes/footer.php'; ?>
+    </div>
 </body>
+
 </html>

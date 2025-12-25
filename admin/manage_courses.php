@@ -15,14 +15,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_course'])) {
         $stmt->execute([$course_id]);
         $_SESSION['success'] = "Mata pelajaran berhasil dihapus";
     } catch (PDOException $e) {
-        $_SESSION['error'] = "Gagal menghapus mata pelajaran: " . $e->getMessage();
+        $_SESSION['error'] = "Gagal menghapus mata pelajaran";
     }
     header("Location: manage_courses.php");
     exit();
 }
 
 try {
-    // Get all courses with teacher names
+    // QUERY TIDAK DIUBAH
     $stmt = $pdo->query("
         SELECT c.id, c.course_name, c.description, u.full_name as teacher_name 
         FROM courses c
@@ -30,143 +30,126 @@ try {
         WHERE u.role = 'teacher' OR c.teacher_id IS NULL
     ");
     $courses = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-    // Get all teachers for dropdown (might be needed for edit)
-    $teachers = $pdo->query("SELECT id, full_name FROM users WHERE role = 'teacher'")->fetchAll();
 } catch (PDOException $e) {
-    die("Database error: " . $e->getMessage());
+    die("Database error");
 }
 
 require_once '../includes/header.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin - Kelola Mata Pelajaran</title>
-    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png" type="image/png">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <style>
-        :root {
-            --primary: #4e73df;
-            --success: #1cc88a;
-            --danger: #e74a3b;
-        }
-        .card {
-            border-radius: 0.35rem;
-            box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.1);
-        }
-        .table th {
-            background-color: #f8f9fc;
-        }
-        .page-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 1.5rem;
-        }
-        @media (max-width: 768px) {
-            .page-header {
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 1rem;
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kelola Mata Pelajaran</title>
+
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{font-family:Inter}
+body{background:#f4f7fb}
+.container{max-width:1200px;margin:30px auto}
+.card{
+    border-radius:14px;
+    box-shadow:0 6px 22px rgba(0,0,0,.06);
+}
+.page-header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    margin-bottom:18px;
+    gap:12px;
+}
+.page-header h3{margin:0;font-weight:700}
+.sub-title{color:#6c757d;font-size:.95rem}
+.table thead th{
+    background:#f8f9fc;
+    font-weight:600;
+}
+.action-btns{
+    display:flex;
+    gap:6px;
+}
+@media(max-width:768px){
+    .page-header{flex-direction:column;align-items:flex-start}
+}
+</style>
 </head>
+
 <body>
-    <div class="container-fluid py-4">
-        <!-- Header with Back Button and Add Button -->
-        <div class="page-header">
-            <div>
-                <a href="dashboard.php" class="btn btn-outline-secondary">
-                    <i class="fas fa-arrow-left me-1"></i> Kembali
-                </a>
-                <h1 class="h3 mb-0 text-gray-800 d-inline-block ms-2">
-                    <i class="fas fa-book-open me-2"></i> Kelola Mata Pelajaran
-                </h1>
-            </div>
-            <a href="add_course.php" class="btn btn-primary">
-                <i class="fas fa-plus me-1"></i> Tambah Mata Pelajaran
-            </a>
-        </div>
+<div class="container">
 
-        <?php if (isset($_SESSION['success'])): ?>
-            <div class="alert alert-success alert-dismissible fade show">
-                <?= $_SESSION['success']; unset($_SESSION['success']); ?>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['error'])): ?>
-            <div class="alert alert-danger alert-dismissible fade show">
-                <?= $_SESSION['error']; unset($_SESSION['error']); ?>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        <?php endif; ?>
-
-        <div class="card">
-            <div class="card-header py-3">
-                <h6 class="m-0 font-weight-bold text-primary">
-                    <i class="fas fa-list me-1"></i> Daftar Mata Pelajaran
-                </h6>
-            </div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-bordered">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Mata Pelajaran</th>
-                                <th>Deskripsi</th>
-                                <th>Pengajar</th>
-                                <th>Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (count($courses) > 0): ?>
-                                <?php foreach ($courses as $course): ?>
-                                    <tr>
-                                        <td><?= htmlspecialchars($course['course_name']) ?></td>
-                                        <td><?= htmlspecialchars($course['description']) ?></td>
-                                        <td><?= htmlspecialchars($course['teacher_name'] ?? '-') ?></td>
-                                        <td>
-                                            <div class="d-flex gap-2">
-                                                <a href="view_course.php?id=<?= $course['id'] ?>" 
-                                                   class="btn btn-sm btn-info" title="Lihat Detail">
-                                                    <i class="fas fa-eye"></i>
-                                                </a>
-                                                <a href="edit_course.php?id=<?= $course['id'] ?>" 
-                                                   class="btn btn-sm btn-warning" title="Edit">
-                                                    <i class="fas fa-edit"></i>
-                                                </a>
-                                                <form method="POST">
-                                                    <input type="hidden" name="course_id" value="<?= $course['id'] ?>">
-                                                    <button type="submit" name="delete_course" 
-                                                            class="btn btn-sm btn-danger" title="Hapus"
-                                                            onclick="return confirm('Hapus mata pelajaran ini?')">
-                                                        <i class="fas fa-trash"></i>
-                                                    </button>
-                                                </form>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="4" class="text-center">Belum ada mata pelajaran</td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
+<div class="page-header">
+    <div>
+        <h3>Kelola Mata Pelajaran</h3>
+        <div class="sub-title">Manajemen mata pelajaran dan guru pengampu</div>
     </div>
+    <div>
+        <a href="dashboard.php" class="btn btn-outline-secondary me-2">Kembali</a>
+        <a href="add_course.php" class="btn btn-primary">+ Tambah Mata Pelajaran</a>
+    </div>
+</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <?php require_once '../includes/footer.php'; ?>
+<?php if (isset($_SESSION['success'])): ?>
+<div class="alert alert-success">
+    <?= $_SESSION['success']; unset($_SESSION['success']); ?>
+</div>
+<?php endif; ?>
+
+<?php if (isset($_SESSION['error'])): ?>
+<div class="alert alert-danger">
+    <?= $_SESSION['error']; unset($_SESSION['error']); ?>
+</div>
+<?php endif; ?>
+
+<div class="card p-3">
+<div class="table-responsive">
+<table class="table table-hover align-middle">
+<thead>
+<tr>
+    <th>Mata Pelajaran</th>
+    <th>Deskripsi</th>
+    <th>Pengajar</th>
+    <th width="140">Aksi</th>
+</tr>
+</thead>
+<tbody>
+
+<?php if (empty($courses)): ?>
+<tr>
+    <td colspan="4" class="text-center text-muted py-4">
+        Belum ada mata pelajaran
+    </td>
+</tr>
+<?php else: foreach ($courses as $course): ?>
+<tr>
+    <td><strong><?= htmlspecialchars($course['course_name']) ?></strong></td>
+    <td><?= htmlspecialchars($course['description']) ?></td>
+    <td><?= htmlspecialchars($course['teacher_name'] ?? '-') ?></td>
+    <td>
+        <div class="action-btns">
+            <a href="view_course.php?id=<?= $course['id'] ?>" class="btn btn-sm btn-info">Lihat</a>
+            <a href="edit_course.php?id=<?= $course['id'] ?>" class="btn btn-sm btn-warning">Edit</a>
+            <form method="post">
+                <input type="hidden" name="course_id" value="<?= $course['id'] ?>">
+                <button type="submit" name="delete_course"
+                        class="btn btn-sm btn-danger"
+                        onclick="return confirm('Hapus mata pelajaran ini?')">
+                    Hapus
+                </button>
+            </form>
+        </div>
+    </td>
+</tr>
+<?php endforeach; endif; ?>
+
+</tbody>
+</table>
+</div>
+</div>
+
+</div>
 </body>
 </html>

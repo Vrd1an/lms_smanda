@@ -4,6 +4,10 @@ $dbname = 'lms_system';
 $username = 'root';
 $password = '';
 
+
+// <?php
+// define('BASE_URL', 'http://localhost/lms/');
+
 try {
     $pdo = new PDO("mysql:host=$host;dbname=$dbname", $username, $password);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
@@ -11,3 +15,4 @@ try {
     die("Database connection failed: " . $e->getMessage());
 }
 ?>
+
