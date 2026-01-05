@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $full_name = trim($_POST['full_name'] ?? '');
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
-    $email = trim($_POST['email'] ?? '');
+    // $email = trim($_POST['email'] ?? ''); // Removed
     $class = trim($_POST['class'] ?? '');
 
     /* ========== VALIDASI ========== */
@@ -52,13 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // email (opsional tapi unik)
-            if ($email !== '') {
-                $stmt = $pdo->prepare("SELECT id FROM users WHERE email = ?");
-                $stmt->execute([$email]);
-                if ($stmt->fetch()) {
-                    $errors[] = "Email sudah digunakan.";
-                }
-            }
+            // email validation removed
 
         } catch (PDOException $e) {
             $errors[] = "Kesalahan database.";
@@ -79,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $full_name,
                 $username,
                 password_hash($password, PASSWORD_DEFAULT),
-                $email ?: null
+                null // Email set to null by default
             ]);
 
             $user_id = $pdo->lastInsertId();
@@ -99,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } catch (PDOException $e) {
             $pdo->rollBack();
-            $errors[] = "Gagal menyimpan data.";
+            $errors[] = "Gagal menyimpan data: " . $e->getMessage();
         }
     }
 }
@@ -113,11 +107,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Tambah Siswa</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
 
     <style>
         * {
-            font-family: Inter
+            font-family: Poppins
         }
 
         body {
@@ -178,11 +174,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <input type="password" name="password" class="form-control">
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Email</label>
-                    <input type="email" name="email" class="form-control"
-                        value="<?= htmlspecialchars($_POST['email'] ?? '') ?>">
-                </div>
+                <!-- Email removed as per request (Student fills it themselves) -->
 
                 <div class="mb-3">
                     <label class="form-label">Kelas *</label>

@@ -7,7 +7,36 @@ if (!isTeacher()) {
     exit();
 }
 
-$attendance_id = (int)($_GET['id'] ?? 0);
+$attendance_id = (int) ($_GET['id'] ?? 0);
+
+/* ===== HANDLE MANUAL OVERRIDE (TOGGLE) ===== */
+if (isset($_POST['toggle_attendance'])) {
+    $new_status = (int) $_POST['is_open'];
+    $stmt = $pdo->prepare("UPDATE attendances SET is_open = ? WHERE id = ?");
+    $stmt->execute([$new_status, $attendance_id]);
+
+    // Jika dibuka kembali setelah waktu berakhir, kita bisa memberikan info log
+    // Namun untuk sekarang kita cukup update is_open. 
+    // CATATAN: auto_attendance_checker mungkin akan menutupnya kembali jika sudah lewat end_time.
+    // Untuk benar-benar "membuka kembali" siswa yang telat, guru disarankan mengubah end_time 
+    // tetapi tombol is_open ini berguna untuk penutupan paksa atau pembukaan darurat.
+
+    header("Location: attendance_detail.php?id=$attendance_id&status_updated=1");
+    exit();
+}
+
+/* ===== HANDLE UPDATE TIME (RE-OPEN SETTINGS) ===== */
+if (isset($_POST['update_time'])) {
+    $start_time = $_POST['start_time'];
+    $end_time = $_POST['end_time'];
+    $attendance_date = $_POST['attendance_date'];
+
+    $stmt = $pdo->prepare("UPDATE attendances SET start_time = ?, end_time = ?, attendance_date = ?, is_open = 1 WHERE id = ?");
+    $stmt->execute([$start_time, $end_time, $attendance_date, $attendance_id]);
+
+    header("Location: attendance_detail.php?id=$attendance_id&time_updated=1");
+    exit();
+}
 
 /* ===== DATA ABSENSI ===== */
 $stmt = $pdo->prepare("
@@ -34,10 +63,10 @@ $teacher = $stmt->fetch(PDO::FETCH_ASSOC);
 /* ===== DATA SISWA ===== */
 $stmt = $pdo->prepare("
     SELECT 
-    u.full_name,
-    s.class,
-    ar.id AS attendance_record_id,
-    ar.status
+        u.full_name,
+        s.class,
+        ar.id AS attendance_record_id,
+        ar.status
     FROM enrollments e
     JOIN users u ON u.id = e.student_id
     JOIN students s ON s.user_id = u.id
@@ -50,499 +79,450 @@ $stmt = $pdo->prepare("
 $stmt->execute([$attendance_id, $attendance['course_id']]);
 $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Hitung statistik
+/* ===== HITUNG STATISTIK ===== */
 $present_count = 0;
-$absent_count = 0;
-$total_students = count($students);
-
 foreach ($students as $s) {
-    if ($s['attendance_record_id']) {
+    if ($s['attendance_record_id'])
         $present_count++;
+}
+$total_students = count($students);
+$absent_count = $total_students - $present_count;
+
+/* ===== FORMAT TANGGAL WAKTU ===== */
+$attendance_date_raw = $attendance['attendance_date'];
+$attendance_date = date('d F Y', strtotime($attendance_date_raw));
+$attendance_time =
+    (!empty($attendance['start_time']) && !empty($attendance['end_time']))
+    ? date('H:i', strtotime($attendance['start_time'])) . " - " . date('H:i', strtotime($attendance['end_time']))
+    : 'Tidak ditentukan';
+
+/* ===== STATUS ABSENSI KONSISTEN ===== */
+$now = new DateTime();
+$start_dt = new DateTime($attendance_date_raw . ' ' . $attendance['start_time']);
+$end_dt = new DateTime($attendance_date_raw . ' ' . $attendance['end_time']);
+
+$in_time_range = ($now >= $start_dt && $now <= $end_dt);
+$is_manually_open = ($attendance['is_open'] == 1);
+
+/* === DEFINISI FINAL ===
+   Status tampilan berdasarkan manual override DAN waktu
+*/
+if ($is_manually_open) {
+    if ($in_time_range) {
+        $status_text = "Aktif (Sesuai Jadwal)";
+        $status_class = "bg-success";
     } else {
-        $absent_count++;
+        $status_text = "Dibuka Manual (Luar Jadwal)";
+        $status_class = "bg-warning text-dark";
+    }
+} else {
+    if ($in_time_range) {
+        $status_text = "Ditutup Manual";
+        $status_class = "bg-danger";
+    } else if ($now < $start_dt) {
+        $status_text = "Akan Datang";
+        $status_class = "bg-info";
+    } else {
+        $status_text = "Sudah Berakhir";
+        $status_class = "bg-secondary";
     }
 }
-
-// Format waktu
-    if (!empty($attendance['start_time']) && !empty($attendance['end_time'])) {
-        $attendance_time = date('H:i', strtotime($attendance['start_time'])) .
-            " - " .
-        date('H:i', strtotime($attendance['end_time']));
-    } else {
-        $attendance_time = 'Tidak ditentukan';
-    }
-
-$attendance_date = date('d F Y', strtotime($attendance['attendance_date']));
-
-// Cek status absensi
-$now = new DateTime();
-$is_active   = (bool)$attendance['is_open'];
-$is_upcoming = false;
-$is_closed   = !$attendance['is_open'];
 
 require_once '../includes/header.php';
 ?>
 
+
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Absensi - <?= htmlspecialchars($attendance['course_name']) ?></title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
     <style>
         :root {
-    --primary: #2563eb;
-    --secondary: #64748b;
-    --success: #16a34a;
-    --danger: #dc2626;
-    --bg: #f8fafc;
-    --card: #ffffff;
-    --border: #e5e7eb;
-    --text: #1f2937;
-}
+            --primary-blue: #4e73df;
+            --success-green: #1cc88a;
+            --warning-yellow: #f6c23e;
+            --danger-red: #e74a3b;
+            --info-blue: #36b9cc;
+            --secondary-gray: #858796;
+            --light-bg: #f8f9fc;
+            --border-color: #e3e6f0;
+        }
 
-/* RESET RINGAN */
-* {
-    font-family: 'Poppins', sans-serif;
-}
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            color: #333;
+        }
 
-body {
-    background: var(--bg);
-    color: var(--text);
-}
+        .dashboard {
+            max-width: 1200px;
+            margin: 2rem auto;
+            padding: 0 20px;
+        }
 
-/* HEADER */
-.page-header {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 1.5rem;
-    margin-bottom: 1.5rem;
-}
+        .dashboard-header {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 25px 30px;
+            border-radius: 15px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
 
-.page-header h1 {
-    font-size: 1.5rem;
-    font-weight: 600;
-}
+        .dashboard-header h1 {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 700;
+            color: #333;
+            margin: 0;
+            font-size: 1.8rem;
+        }
 
-.page-header h2 {
-    font-size: 1rem;
-    color: var(--secondary);
-}
+        .card {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            margin-bottom: 30px;
+        }
 
-/* BUTTON */
-.back-btn {
-    background: var(--primary);
-    border: none;
-    color: #fff;
-    border-radius: 8px;
-    padding: 0.5rem 1rem;
-}
+        .stat-card {
+            background: white;
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            border: 1px solid var(--border-color);
+            transition: transform 0.3s;
+        }
 
-.back-btn:hover {
-    opacity: 0.9;
-}
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
 
-/* STATUS */
-.status-chip {
-    background: #f1f5f9;
-    color: var(--text);
-    border: 1px solid var(--border);
-    font-size: 0.8rem;
-}
+        .stat-icon-box {
+            width: 55px;
+            height: 55px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
 
-/* GRID STATISTIK */
-.stats-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1rem;
-}
+        .bg-blue-soft {
+            background: #e0e7ff;
+            color: #4e73df;
+        }
 
-.stat-card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 1rem;
-}
+        .bg-green-soft {
+            background: #dcfce7;
+            color: #1cc88a;
+        }
 
-.stat-icon {
-    font-size: 1.5rem;
-    color: var(--primary);
-}
+        .bg-yellow-soft {
+            background: #fef3c7;
+            color: #f6c23e;
+        }
 
-.stat-value {
-    font-size: 1.8rem;
-    font-weight: 600;
-}
+        .attendance-badge {
+            padding: 6px 12px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
 
-.stat-label {
-    font-size: 0.75rem;
-    color: var(--secondary);
-}
-
-/* INFO PANEL */
-.info-panel {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 1.25rem;
-}
-
-.section-title {
-    font-size: 1rem;
-    font-weight: 600;
-    margin-bottom: 1rem;
-}
-
-/* STUDENT LIST */
-.student-list-card {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    overflow: hidden;
-}
-
-.student-list-header {
-    background: #f1f5f9;
-    padding: 1rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.student-row {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.student-row:last-child {
-    border-bottom: none;
-}
-
-.student-avatar {
-    width: 40px;
-    height: 40px;
-    background: var(--primary);
-    color: #fff;
-    border-radius: 8px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-/* BADGE ABSENSI */
-.attendance-badge {
-    padding: 0.35rem 0.75rem;
-    border-radius: 6px;
-    font-size: 0.75rem;
-}
-
-.attendance-badge.hadir {
-    background: #dcfce7;
-    color: var(--success);
-}
-
-.attendance-badge.absen {
-    background: #fee2e2;
-    color: var(--danger);
-}
-
-/* HAPUS ANIMASI BERLEBIHAN */
-.student-row,
-.stat-card {
-    animation: none !important;
-    transition: none !important;
-}
-
-/* RESPONSIVE */
-@media (max-width: 768px) {
-    .page-header {
-        padding: 1rem;
-    }
-}
-
+        @media (max-width: 768px) {
+            .dashboard-header {
+                flex-direction: column;
+                gap: 20px;
+                text-align: center;
+                padding: 25px;
+            }
+        }
     </style>
 </head>
+
 <body>
     <!-- Floating Button -->
-   
-    <div class="container py-4">
-        <!-- Back Button -->
-        <a href="course_detail.php?id=<?= $attendance['course_id'] ?>#attendance" 
-           class="btn back-btn d-inline-flex align-items-center mb-4">
-            <i class="fas fa-arrow-left me-2"></i>
-            Kembali ke Kelola Kursus
-        </a>
+
+    <div class="dashboard py-4">
+        <!-- Header -->
+        <div class="dashboard-header">
+            <h1><i class="fas fa-signature me-2"></i> Detail Presensi</h1>
+            <a href="course_detail.php?id=<?= $attendance['course_id'] ?>#attendance" class="btn btn-outline-primary"
+                style="border-radius: 12px; font-weight: 700;">
+                <i class="fas fa-chevron-left me-1"></i> Kembali
+            </a>
+
+            </a>
+        </div>
 
         <!-- Statistics Grid -->
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-icon" style="background: var(--gradient-success);">
-                    <i class="fas fa-user-check"></i>
+        <div class="row g-3 mb-4">
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-green-soft">
+                        <i class="fas fa-user-check"></i>
+                    </div>
+                    <div>
+                        <div class="h4 mb-0 fw-bold"><?= $present_count ?></div>
+                        <div class="text-muted small fw-bold">Siswa Hadir</div>
+                    </div>
                 </div>
-                <div class="stat-value"><?= $present_count ?></div>
-                <div class="stat-label">Siswa Hadir</div>
-                <small class="text-muted"><?= $total_students > 0 ? round(($present_count / $total_students) * 100) : 0 ?>% dari total</small>
             </div>
-            
-            <div class="stat-card">
-                <div class="stat-icon" style="background: var(--gradient-danger);">
-                    <i class="fas fa-user-times"></i>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-yellow-soft">
+                        <i class="fas fa-user-times"></i>
+                    </div>
+                    <div>
+                        <div class="h4 mb-0 fw-bold"><?= $absent_count ?></div>
+                        <div class="text-muted small fw-bold">Belum Absen</div>
+                    </div>
                 </div>
-                <div class="stat-value"><?= $absent_count ?></div>
-                <div class="stat-label">Belum Absen</div>
-                <small class="text-muted"><?= $total_students > 0 ? round(($absent_count / $total_students) * 100) : 0 ?>% dari total</small>
             </div>
-            
-            <div class="stat-card">
-                <div class="stat-icon" style="background: var(--gradient-primary);">
-                    <i class="fas fa-users"></i>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-blue-soft">
+                        <i class="fas fa-users"></i>
+                    </div>
+                    <div>
+                        <div class="h4 mb-0 fw-bold"><?= $total_students ?></div>
+                        <div class="text-muted small fw-bold">Total Siswa</div>
+                    </div>
                 </div>
-                <div class="stat-value"><?= $total_students ?></div>
-                <div class="stat-label">Total Siswa</div>
-                <small class="text-muted">Semua siswa dalam kursus</small>
             </div>
-            
-            <div class="stat-card">
-                <div class="stat-icon" style="background: var(--gradient-info);">
-                    <i class="fas fa-chart-line"></i>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-icon-box bg-blue-soft">
+                        <i class="fas fa-chart-line"></i>
+                    </div>
+                    <div>
+                        <div class="h4 mb-0 fw-bold">
+                            <?= $total_students > 0 ? round(($present_count / $total_students) * 100) : 0 ?>%
+                        </div>
+                        <div class="text-muted small fw-bold">Kehadiran</div>
+                    </div>
                 </div>
-                <div class="stat-value">
-                    <?= $total_students > 0 ? round(($present_count / $total_students) * 100) : 0 ?>%
-                </div>
-                <div class="stat-label">Tingkat Kehadiran</div>
-                <small class="text-muted">Rata-rata kehadiran</small>
             </div>
         </div>
 
         <!-- Information Panel -->
-        <div class="info-panel">
-            <h3 class="section-title">
-                <i class="fas fa-info-circle me-2"></i>
-                Informasi Absensi
-            </h3>
-            <div class="row">
+        <div class="card mb-4">
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div>
+                    <h5 class="mb-4" style="color: #2d3748; font-weight: 800;">
+                        <i class="fas fa-chart-pie me-2 text-primary"></i>
+                        Statistik Presensi
+                    </h5>
+                    <p class="text-muted mb-0"><?= htmlspecialchars($attendance['course_name']) ?> - Pertemuan
+                        ke-<?= $attendance['meeting_number'] ?></p>
+                </div>
+                <div class="badge <?= $status_class ?> fs-6 px-3 py-2" style="border-radius: 10px;">
+                    <i class="fas fa-clock me-2"></i> <?= $status_text ?>
+                </div>
+            </div>
+
+            <div class="row g-4">
                 <div class="col-md-6">
-                    <div class="info-item">
-                        <div class="info-icon" style="background: var(--gradient-primary);">
-                            <i class="fas fa-book"></i>
+                    <div class="p-3 rounded-3" style="background: #f8f9fc; border: 1px solid var(--border-color);">
+                        <div class="mb-3">
+                            <label class="text-muted small fw-bold text-uppercase d-block mb-1">Tanggal & Waktu</label>
+                            <span class="fw-bold text-dark"><i class="fas fa-calendar-day me-2 text-primary"></i>
+                                <?= $attendance_date ?> • <?= $attendance_time ?></span>
                         </div>
                         <div>
-                            <div class="fw-bold">Mata Pelajaran</div>
-                            <div class="text-muted"><?= htmlspecialchars($attendance['course_name']) ?></div>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon" style="background: var(--gradient-success);">
-                            <i class="fas fa-hashtag"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold">Pertemuan</div>
-                            <div class="text-muted">Pertemuan ke-<?= $attendance['meeting_number'] ?></div>
+                            <label class="text-muted small fw-bold text-uppercase d-block mb-1">Guru Pengajar</label>
+                            <span class="fw-bold text-dark"><i class="fas fa-user-tie me-2 text-primary"></i>
+                                <?= htmlspecialchars($teacher['full_name']) ?></span>
                         </div>
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <div class="info-item">
-                        <div class="info-icon" style="background: var(--gradient-warning);">
-                            <i class="fas fa-calendar"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold">Tanggal & Waktu</div>
-                            <div class="text-muted">
-                                <?= $attendance_date ?> • <?= $attendance_time ?>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="info-item">
-                        <div class="info-icon" style="background: var(--gradient-info);">
-                            <i class="fas fa-user-tie"></i>
-                        </div>
-                        <div>
-                            <div class="fw-bold">Guru Pengajar</div>
-                            <div class="text-muted"><?= htmlspecialchars($teacher['full_name']) ?></div>
-                        </div>
+                    <div class="d-flex flex-column gap-2">
+                        <form method="POST">
+                            <input type="hidden" name="is_open" value="<?= $attendance['is_open'] == 1 ? '0' : '1' ?>">
+                            <button type="submit" name="toggle_attendance"
+                                class="btn <?= $attendance['is_open'] == 1 ? 'btn-outline-danger' : 'btn-success' ?> w-100 fw-bold py-3 shadow-sm"
+                                style="border-radius: 15px;">
+                                <i class="fas <?= $attendance['is_open'] == 1 ? 'fa-lock' : 'fa-unlock' ?> me-2"></i>
+                                <?= $attendance['is_open'] == 1 ? 'Tutup Absensi Sekarang' : 'Buka Absensi Sekarang' ?>
+                            </button>
+                        </form>
+                        <button type="button" class="btn btn-primary w-100 fw-bold py-3" style="border-radius: 15px;"
+                            data-bs-toggle="modal" data-bs-target="#reopenModal">
+                            <i class="fas fa-clock-rotate-left me-2"></i> Atur Ulang Waktu (Re-Open)
+                        </button>
                     </div>
                 </div>
             </div>
         </div>
 
         <!-- Student List -->
-        <div class="student-list-card">
-            <div class="student-list-header">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <h3 class="h4 mb-1">
-                            <i class="fas fa-list-check me-2"></i>
-                            Daftar Kehadiran Siswa
-                        </h3>
-                        <p class="text-white-50 mb-0">
-                            Total <?= $total_students ?> siswa • 
-                            <?= $present_count ?> hadir • 
-                            <?= $absent_count ?> belum absen
-                        </p>
-                    </div>
-                    <div class="btn-group">
-                        <button class="btn" onclick="window.print()">
-                            <i class="fas fa-print me-2"></i>Cetak
-                        </button>
-                    </div>
+        <div class="card">
+            <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+                <div>
+                    <h5 class="mb-1" style="color: #2d3748; font-weight: 800;">
+                        <i class="fas fa-users me-2 text-primary"></i>
+                        Daftar Hadir Siswa
+                    </h5>
+                    <p class="text-muted small mb-0">Record kehadiran untuk sesi ini</p>
                 </div>
+                <button class="btn btn-outline-secondary btn-sm fw-bold px-3" style="border-radius: 8px;"
+                    onclick="window.print()">
+                    <i class="fas fa-print me-2"></i>Cetak Laporan
+                </button>
             </div>
 
-            <div class="student-list-body">
-    <?php if (empty($students)): ?>
-        <div class="text-center py-5">
-            <i class="fas fa-user-slash fa-4x text-muted mb-3"></i>
-            <h4 class="text-muted">Tidak Ada Siswa</h4>
-            <p class="text-muted">Belum ada siswa yang terdaftar dalam kursus ini</p>
-        </div>
-    <?php else: ?>
-        <?php foreach ($students as $i => $s): ?>
-            <div class="student-row" style="--i: <?= $i ?>">
-                <div class="row align-items-center">
-                    <div class="col-1 text-center">
-                        <span class="fw-bold text-primary"><?= $i + 1 ?></span>
-                    </div>
-
-                    <div class="col-5">
-                        <div class="d-flex align-items-center gap-3">
-                            <div class="student-avatar">
-                                <?= substr($s['full_name'], 0, 1) ?>
-                            </div>
-                            <div>
-                                <div class="fw-bold"><?= htmlspecialchars($s['full_name']) ?></div>
-                                <small class="text-muted">
-                                    <i class="fas fa-school me-1"></i>
-                                    Kelas <?= htmlspecialchars($s['class']) ?>
-                                </small>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-3">
-                        <?php if ($s['attendance_record_id']): ?>
-                            <span class="attendance-badge hadir">
-                                <i class="fas fa-check-circle me-1"></i>
-                                Hadir
-                            </span>
+            <div class="table-responsive">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th width="50" class="text-center">#</th>
+                            <th>Nama Siswa</th>
+                            <th>Kelas</th>
+                            <th class="text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($students)): ?>
+                            <tr>
+                                <td colspan="4" class="text-center py-5 text-muted">
+                                    <i class="fas fa-user-slash fa-3x mb-3" style="opacity: 0.2;"></i>
+                                    <p>Tidak ada siswa dalam kursus ini.</p>
+                                </td>
+                            </tr>
                         <?php else: ?>
-                            <span class="attendance-badge absen">
-                                <i class="fas fa-times-circle me-1"></i>
-                                Belum Absen
-                            </span>
+                            <?php foreach ($students as $i => $s): ?>
+                                <tr>
+                                    <td class="text-center align-middle fw-bold text-muted"><?= $i + 1 ?></td>
+                                    <td class="align-middle">
+                                        <div class="fw-bold text-dark"><?= htmlspecialchars($s['full_name']) ?></div>
+                                    </td>
+                                    <td class="align-middle fw-bold text-secondary"><?= htmlspecialchars($s['class']) ?></td>
+                                    <td class="text-center align-middle">
+                                        <?php if ($s['attendance_record_id']): ?>
+                                            <span class="attendance-badge-premium hadir"
+                                                style="background: #dcfce7; color: #16a34a;">
+                                                <i class="fas fa-check-circle me-1"></i> Hadir
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="attendance-badge-premium absen"
+                                                style="background: #fee2e2; color: #dc2626;">
+                                                <i class="fas fa-times-circle me-1"></i> Belum Absen
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
                         <?php endif; ?>
-                    </div>
-                </div>
+                    </tbody>
+                </table>
             </div>
-        <?php endforeach; ?>
-    <?php endif; ?>
-</div>
-        <!-- Summary Panel -->
-        <div class="mt-4">
-            <div class="info-panel">
-                <h3 class="section-title">
-                    <i class="fas fa-chart-bar me-2"></i>
-                    Ringkasan Statistik
-                </h3>
-                <div class="row">
-                    <div class="col-md-8">
-                        <div class="mb-4">
-                            <div class="d-flex justify-content-between mb-2">
-                                <span class="fw-bold">Tingkat Kehadiran</span>
-                                <span class="fw-bold text-success">
-                                    <?= $total_students > 0 ? round(($present_count / $total_students) * 100) : 0 ?>%
-                                </span>
+        </div>
+
+    </div>
+    <!-- RE-OPEN MODAL -->
+    <div class="modal fade" id="reopenModal" tabindex="-1" aria-labelledby="reopenModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content"
+                style="border-radius: 20px; border: none; overflow: hidden; box-shadow: 0 15px 40px rgba(0,0,0,0.2);">
+                <form method="POST">
+                    <div class="modal-header border-0 bg-primary text-white p-4">
+                        <h5 class="modal-title fw-bold" id="reopenModalLabel">
+                            <i class="fas fa-clock-rotate-left me-2"></i> Atur Ulang Waktu
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                            aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-4">
+                        <p class="text-muted mb-4">Gunakan fitur ini jika ada siswa yang telat dan ingin membuka kembali
+                            absensi untuk rentang waktu tertentu.</p>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold small text-muted text-uppercase">Tanggal</label>
+                            <input type="date" name="attendance_date" class="form-control form-control-lg"
+                                style="border-radius: 12px;" value="<?= $attendance['attendance_date'] ?>" required>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Jam Mulai</label>
+                                <input type="time" name="start_time" class="form-control form-control-lg"
+                                    style="border-radius: 12px;" value="<?= $attendance['start_time'] ?>" required>
                             </div>
-                            <div class="progress" style="height: 12px; border-radius: 6px;">
-                                <div class="progress-bar bg-success" 
-                                     style="width: <?= $total_students > 0 ? ($present_count / $total_students) * 100 : 0 ?>%">
-                                </div>
+                            <div class="col-6">
+                                <label class="form-label fw-bold small text-muted text-uppercase">Jam Selesai</label>
+                                <input type="time" name="end_time" class="form-control form-control-lg"
+                                    style="border-radius: 12px;" value="<?= $attendance['end_time'] ?>" required>
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-4">
-                        <div class="text-center p-3 rounded" style="background: rgba(16, 185, 129, 0.1);">
-                            <div class="h3 mb-2 text-success"><?= $present_count ?></div>
-                            <div class="text-muted">Siswa Hadir</div>
-                        </div>
+                    <div class="modal-footer border-0 p-4">
+                        <button type="button" class="btn btn-light fw-bold px-4" style="border-radius: 12px;"
+                            data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" name="update_time" class="btn btn-primary fw-bold px-4"
+                            style="border-radius: 12px;">Simpan & Buka</button>
                     </div>
-                </div>
+                </form>
             </div>
         </div>
     </div>
 
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // Fungsi untuk scroll ke atas
-        function scrollToTop() {
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth'
-            });
-        }
-
-        // Inisialisasi saat halaman dimuat
-        document.addEventListener('DOMContentLoaded', function() {
-            // Animasi untuk progress ring
-            const progressRing = document.querySelector('.progress-ring-fill');
-            if (progressRing) {
-                progressRing.style.animation = 'progress 2s ease-out forwards';
-            }
-
+        document.addEventListener('DOMContentLoaded', function () {
             // Add hover effect to stat cards
-            const statCards = document.querySelectorAll('.stat-card');
+            const statCards = document.querySelectorAll('.stat-card-premium');
             statCards.forEach(card => {
-                card.addEventListener('mouseenter', function() {
-                    this.style.transform = 'translateY(-8px)';
+                card.addEventListener('mouseenter', function () {
+                    this.style.transform = 'translateY(-5px)';
                 });
-                card.addEventListener('mouseleave', function() {
+                card.addEventListener('mouseleave', function () {
                     this.style.transform = 'translateY(0)';
                 });
             });
 
-            // Print styles
+            // Print styles extension
             const printStyles = `
                 @media print {
-                    .floating-btn, .back-btn, .btn-group {
+                    .teacher-nav, .btn, .modal {
                         display: none !important;
                     }
                     body {
                         background: white !important;
                     }
-                    .page-header {
-                        background: #6366f1 !important;
-                        color: white !important;
-                        -webkit-print-color-adjust: exact;
-                    }
-                    .student-list-card {
+                    .premium-card {
                         box-shadow: none !important;
-                        border: 1px solid #000000ff !important;
+                        border: 1px solid #eee !important;
                     }
                 }
             `;
-            
+
             const styleSheet = document.createElement("style");
             styleSheet.type = "text/css";
             styleSheet.innerText = printStyles;
             document.head.appendChild(styleSheet);
         });
-
-        // Tambahkan animasi saat scroll
-        let observer = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.style.animationPlayState = 'running';
-                }
-            });
-        }, { threshold: 0.1 });
-
-        // Observe semua student rows
-        document.querySelectorAll('.student-row').forEach(row => {
-            observer.observe(row);
-        });
     </script>
 </body>
+
 </html>

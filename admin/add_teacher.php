@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $full_name = trim($_POST['full_name'] ?? '');
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
-    $email = trim($_POST['email'] ?? '');
+    // $email = trim($_POST['email'] ?? '');
 
     /* ================= VALIDASI ================= */
 
@@ -45,11 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (strlen($password) < 8)
         $errors[] = "Password minimal 8 karakter.";
 
-    if ($email === '') {
-        $errors[] = "Email wajib diisi.";
-    } elseif (!str_ends_with($email, '@guru.sd.belajar.id')) {
-        $errors[] = "Email harus menggunakan domain @guru.sd.belajar.id.";
-    }
+    // Email validation removed
 
     if ($subject_id <= 0) {
         $errors[] = "Mata pelajaran wajib dipilih.";
@@ -59,8 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         // username & email
-        $cek = $pdo->prepare("SELECT id FROM users WHERE username = ? OR email = ?");
-        $cek->execute([$username, $email]);
+        $cek = $pdo->prepare("SELECT id FROM users WHERE username = ?");
+        $cek->execute([$username]);
         if ($cek->fetch()) {
             $errors[] = "Username atau email sudah digunakan.";
         }
@@ -96,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $full_name,
                 $username,
                 password_hash($password, PASSWORD_DEFAULT),
-                $email
+                null // Email set to null by default
             ]);
 
             $user_id = $pdo->lastInsertId();
@@ -121,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } catch (PDOException $e) {
             $pdo->rollBack();
-            $errors[] = "Gagal menyimpan data guru.";
+            $errors[] = "Gagal menyimpan data guru: " . $e->getMessage();
         }
     }
 }
@@ -136,7 +132,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Tambah Guru</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
 
     <style>
         :root {
@@ -146,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         * {
-            font-family: Inter
+            font-family: Poppins
         }
 
         body {
@@ -225,10 +223,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <input type="password" name="password" class="form-control">
                 </div>
 
-                <div class="mb-3">
-                    <label class="form-label">Email *</label>
-                    <input type="email" name="email" class="form-control" placeholder="nama@guru.sd.belajar.id">
-                </div>
+                <!-- Email removed as per request (Teacher fills it themselves) -->
 
                 <div class="mb-3">
                     <label class="form-label">Mata Pelajaran *</label>

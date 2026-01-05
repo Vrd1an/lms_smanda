@@ -45,263 +45,258 @@ try {
 require_once '../includes/header.php';
 ?>
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Mata Pelajaran Saya - Teacher Dashboard</title>
-    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png" type="image/png">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <style>
-        :root {
-            --primary: #4e73df;
-            --secondary: #858796;
-            --success: #1cc88a;
-            --info: #36b9cc;
-            --warning: #f6c23e;
-            --danger: #e74a3b;
-            --light: #f8f9fc;
-            --dark: #5a5c69;
-        }
-        
-        body {
-            background-color: #f5f7fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        
-        .container-fluid {
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 2rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid #e0e6ed;
-        }
-        
-        .page-title {
-            font-size: 1.75rem;
-            font-weight: 600;
-            color: #2c3e50;
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-        }
-        
-        .page-title i {
-            color: var(--primary);
-        }
-        
-        .card-course {
-            border-radius: 12px;
-            border: none;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            transition: all 0.3s ease;
-            overflow: hidden;
-            height: 100%;
-            display: flex;
+<style>
+    :root {
+        --primary-blue: #4e73df;
+        --success-green: #1cc88a;
+        --warning-yellow: #f6c23e;
+        --danger-red: #e74a3b;
+        --info-blue: #36b9cc;
+        --secondary-gray: #858796;
+        --light-bg: #f8f9fc;
+        --border-color: #e3e6f0;
+    }
+
+    body {
+        font-family: 'Poppins', sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        background-attachment: fixed;
+        min-height: 100vh;
+        color: #333;
+    }
+
+    .container-premium {
+        max-width: 1200px;
+        margin: 2rem auto;
+        padding: 0 20px;
+    }
+
+    /* ===== HEADER ===== */
+    .dashboard-header {
+        background: rgba(255, 255, 255, 0.9);
+        backdrop-filter: blur(10px);
+        padding: 30px 40px;
+        border-radius: 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        margin-bottom: 35px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+
+    .dashboard-header h1 {
+        font-size: 24px;
+        font-weight: 800;
+        margin: 0;
+        color: #2d3748;
+    }
+
+    .dashboard-header h1 i {
+        color: var(--primary-blue);
+    }
+
+    /* ===== GRID & CARDS ===== */
+    .course-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 25px;
+    }
+
+    .premium-course-card {
+        background: white;
+        border-radius: 24px;
+        overflow: hidden;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        transition: all 0.3s ease;
+        border: 1px solid var(--border-color);
+        display: flex;
+        flex-direction: column;
+    }
+
+    .premium-course-card:hover {
+        transform: translateY(-8px);
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .course-banner {
+        background: linear-gradient(135deg, var(--primary-blue), #1e3cba);
+        padding: 35px 30px;
+        color: white;
+        position: relative;
+    }
+
+    .course-banner h3 {
+        font-size: 20px;
+        font-weight: 800;
+        margin: 0;
+        letter-spacing: -0.5px;
+    }
+
+    .course-meta {
+        margin-top: 15px;
+        display: flex;
+        gap: 12px;
+    }
+
+    .meta-tag {
+        background: rgba(255, 255, 255, 0.2);
+        padding: 4px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .card-body-content {
+        padding: 25px;
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .course-description {
+        color: #64748b;
+        font-size: 14px;
+        line-height: 1.6;
+        margin-bottom: 25px;
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+
+    .btn-premium-action {
+        width: 100%;
+        padding: 12px;
+        border-radius: 12px;
+        font-weight: 700;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        transition: all 0.2s ease;
+        margin-bottom: 10px;
+        text-decoration: none;
+    }
+
+    .btn-indigo {
+        background: #e0e7ff;
+        color: var(--primary-blue);
+        border: 1px solid #c7d2fe;
+    }
+
+    .btn-indigo:hover {
+        background: var(--primary-blue);
+        color: white;
+    }
+
+    .btn-danger-soft {
+        background: #fee2e2;
+        color: #dc2626;
+        border: 1px solid #fecaca;
+    }
+
+    .btn-danger-soft:hover {
+        background: #dc2626;
+        color: white;
+    }
+
+    .empty-state-card {
+        background: rgba(255, 255, 255, 0.9);
+        border-radius: 20px;
+        padding: 80px 40px;
+        text-align: center;
+        color: #4a5568;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+
+    @media (max-width: 768px) {
+        .dashboard-header {
             flex-direction: column;
-        }
-        
-        .card-course:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-        }
-        
-        .course-header {
-            background: linear-gradient(135deg, var(--primary) 0%, #3a56d0 100%);
-            color: white;
-            padding: 1.5rem;
-            position: relative;
-        }
-        
-        .course-header h5 {
-            font-weight: 600;
-            margin-bottom: 0.5rem;
-            font-size: 1.25rem;
-        }
-        
-        .course-stats {
-            display: flex;
-            gap: 1rem;
-            margin-top: 0.75rem;
-            font-size: 0.9rem;
-        }
-        
-        .stat-item {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: rgba(255, 255, 255, 0.2);
-            padding: 0.25rem 0.75rem;
-            border-radius: 20px;
-            font-weight: 500;
-        }
-        
-        .card-body {
-            flex-grow: 1;
-            display: flex;
-            flex-direction: column;
-            padding: 1.5rem;
-        }
-        
-        .course-description {
-            color: #5c6c7f;
-            margin-bottom: 1.5rem;
-            flex-grow: 1;
-            line-height: 1.6;
-        }
-        
-        .btn-action {
-            border-radius: 8px;
-            padding: 0.5rem 1rem;
-            font-weight: 500;
-            font-size: 0.9rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            transition: all 0.2s;
-        }
-        
-        .btn-detail {
-            width: 100%;
-            justify-content: center;
-            padding: 0.75rem;
-            font-size: 1rem;
-        }
-        
-        .btn-group {
-            display: flex;
-            gap: 0.5rem;
-        }
-        
-        .empty-state {
+            gap: 20px;
             text-align: center;
-            padding: 3rem 2rem;
-            background-color: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            margin: 2rem 0;
+            padding: 25px;
         }
-        
-        .empty-state-icon {
-            font-size: 3.5rem;
-            color: var(--secondary);
-            margin-bottom: 1.5rem;
-            opacity: 0.7;
-        }
-        
-        .empty-state h3 {
-            font-weight: 600;
-            color: #2c3e50;
-            margin-bottom: 0.75rem;
-        }
-        
-        .empty-state p {
-            color: #7a8ba9;
-            margin-bottom: 1.5rem;
-            max-width: 500px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-        
-        .alert {
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-        }
-        
-        .btn-add-course {
-            padding: 0.75rem 1.5rem;
-            border-radius: 8px;
-            font-weight: 500;
-        }
-    </style>
-</head>
-<body>
-    <div class="container-fluid py-4">
-        <!-- Header with Back Button (unchanged as requested) -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h1 class="h3 mb-0 text-gray-800">
-                <i class="fas fa-user-circle me-2"></i> Profil Saya
-            </h1>
-            <a href="dashboard.php" class="btn btn-outline-secondary">
-                <i class="fas fa-arrow-left me-1"></i> Kembali ke Dashboard
-            </a>
-        </div>
+    }
+</style>
 
-        <?php if (isset($_SESSION['success'])): ?>
-            <div class="alert alert-success alert-dismissible fade show">
-                <?= $_SESSION['success']; unset($_SESSION['success']); ?>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        <?php endif; ?>
-        
-        <?php if (isset($_SESSION['error'])): ?>
-            <div class="alert alert-danger alert-dismissible fade show">
-                <?= $_SESSION['error']; unset($_SESSION['error']); ?>
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        <?php endif; ?>
-
-        <div class="row">
-            <?php if (count($courses) > 0): ?>
-                <?php foreach ($courses as $course): ?>
-                    <div class="col-lg-4 col-md-6 mb-4">
-                        <div class="card card-course">
-                            <div class="course-header">
-                                <h5><?= htmlspecialchars($course['course_name']) ?></h5>
-                                <div class="course-stats">
-                                    <span class="stat-item">
-                                        <i class="fas fa-users"></i>
-                                        <?= $course['student_count'] ?> Siswa
-                                    </span>
-                                </div>
-                            </div>
-                            <div class="card-body">
-                                <p class="course-description"><?= htmlspecialchars($course['description'] ?: 'Tidak ada deskripsi') ?></p>
-                                
-                                <div class="mt-auto">
-                                    <div class="d-flex flex-column gap-2">
-                                        <a href="course_detail.php?id=<?= $course['id'] ?>" class="btn btn-primary btn-action btn-detail">
-                                            <i class="fas fa-eye me-2"></i> Detail Materi
-                                        </a>
-                                        <form method="POST" class="d-inline">
-                                            <input type="hidden" name="course_id" value="<?= $course['id'] ?>">
-                                            <button type="submit" name="delete_course" class="btn btn-danger btn-action w-100"
-                                                    onclick="return confirm('Hapus mata pelajaran ini?')">
-                                                <i class="fas fa-trash me-2"></i> Hapus
-                                            </button>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            <?php else: ?>
-                <div class="col-12">
-                    <div class="empty-state">
-                        <div class="empty-state-icon">
-                            <i class="fas fa-book-open"></i>
-                        </div>
-                        <h3>Belum Ada Mata Pelajaran</h3>
-                        <p class="text-muted">Anda belum memiliki mata pelajaran yang diajar. Mulai dengan menambahkan mata pelajaran baru.</p>
-                        <a href="add_course.php" class="btn btn-primary btn-add-course">
-                            <i class="fas fa-plus me-2"></i> Tambah Mata Pelajaran
-                        </a>
-                    </div>
-                </div>
-            <?php endif; ?>
-        </div>
+<div class="container-premium">
+    <!-- Header -->
+    <div class="dashboard-header">
+        <h1><i class="fas fa-layer-group me-2"></i> Daftar Mata Pelajaran</h1>
+        <a href="dashboard.php" class="btn btn-outline-primary" style="border-radius: 12px; font-weight: 600;">
+            <i class="fas fa-arrow-left me-1"></i> Kembali
+        </a>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <?php require_once '../includes/footer.php'; ?>
-</body>
-</html>
+    <?php if (isset($_SESSION['success'])): ?>
+        <div class="alert alert-success border-0 shadow-sm mb-4"
+            style="border-radius: 15px; background: #dcfce7; color: #166534;">
+            <i class="fas fa-check-circle me-2"></i> <?= $_SESSION['success'];
+            unset($_SESSION['success']); ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if (isset($_SESSION['error'])): ?>
+        <div class="alert alert-danger border-0 shadow-sm mb-4"
+            style="border-radius: 15px; background: #fee2e2; color: #991b1b;">
+            <i class="fas fa-exclamation-triangle me-2"></i> <?= $_SESSION['error'];
+            unset($_SESSION['error']); ?>
+        </div>
+    <?php endif; ?>
+
+    <div class="course-grid">
+        <?php if (count($courses) > 0): ?>
+            <?php foreach ($courses as $course): ?>
+                <div class="premium-course-card">
+                    <div class="course-banner">
+                        <h3><?= htmlspecialchars($course['course_name']) ?></h3>
+                        <div class="course-meta">
+                            <div class="meta-tag">
+                                <i class="fas fa-users"></i>
+                                <?= $course['student_count'] ?> Siswa
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-body-content">
+                        <p class="course-description">
+                            <?= htmlspecialchars($course['description'] ?: 'Tidak ada deskripsi untuk mata pelajaran ini.') ?>
+                        </p>
+
+                        <div class="mt-auto">
+                            <a href="course_detail.php?id=<?= $course['id'] ?>" class="btn-premium-action btn-indigo">
+                                <i class="fas fa-eye"></i> Lihat Detail
+                            </a>
+                            <a href="enroll_students.php?course=<?= $course['id'] ?>" class="btn-premium-action"
+                                style="background: #ecfeff; color: #0891b2; border: 1px solid #cffafe;">
+                                <i class="fas fa-user-plus"></i> Tambah Siswa
+                            </a>
+                            <form method="POST"
+                                onsubmit="return confirm('Apakah Anda yakin ingin menghapus mata pelajaran ini?');">
+                                <input type="hidden" name="course_id" value="<?= $course['id'] ?>">
+                                <button type="submit" name="delete_course"
+                                    class="btn-premium-action btn-danger-soft border-0 w-100">
+                                    <i class="fas fa-trash-alt"></i> Hapus Mata Pelajaran
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <div class="col-12">
+                <div class="empty-state-card">
+                    <i class="fas fa-book-open fa-4x mb-4" style="opacity: 0.2;"></i>
+                    <h3>Belum ada mata pelajaran</h3>
+                    <p>Anda belum memiliki daftar mata pelajaran yang diajar.</p>
+                </div>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<?php require_once '../includes/footer.php'; ?>

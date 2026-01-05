@@ -31,191 +31,170 @@ require_once '../includes/header.php';
 
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
     <title>Mata Pelajaran Saya - Student Dashboard</title>
-    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png" type="image/png">
+    <link rel="icon" href="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png"
+        type="image/png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
-        /* (Style tetap sama seperti halaman guru) */
         :root {
-            --primary: #4e73df;
-            --secondary: #858796;
-            --success: #1cc88a;
-            --info: #36b9cc;
-            --warning: #f6c23e;
-            --danger: #e74a3b;
-            --light: #f8f9fc;
-            --dark: #5a5c69;
+            --primary-blue: #4e73df;
+            --success-green: #1cc88a;
+            --warning-yellow: #f6c23e;
+            --danger-red: #e74a3b;
+            --info-blue: #36b9cc;
+            --secondary-gray: #858796;
+            --light-bg: #f8f9fc;
+            --border-color: #e3e6f0;
         }
-        
+
         body {
-            background-color: #f5f7fa;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            color: #333;
         }
-        
-        .container-fluid {
+
+        .container {
             max-width: 1200px;
-            margin: 0 auto;
         }
-        
-        .page-header {
+
+        .page-header-styled {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            padding: 30px 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 30px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 2rem;
-            padding-bottom: 1rem;
-            border-bottom: 1px solid #e0e6ed;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            margin-top: 2rem;
         }
-        
-        .page-title {
-            font-size: 1.75rem;
-            font-weight: 600;
-            color: #2c3e50;
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
+
+        .page-header-styled h1 {
+            font-size: 24px;
+            font-weight: 800;
+            margin: 0;
+            color: #2d3748;
         }
-        
-        .page-title i {
-            color: var(--primary);
-        }
-        
-        .card-course {
-            border-radius: 12px;
-            border: none;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+
+        .card-course-premium {
+            background: white;
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
             transition: all 0.3s ease;
             overflow: hidden;
             height: 100%;
             display: flex;
             flex-direction: column;
         }
-        
-        .card-course:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+
+        .card-course-premium:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.15);
         }
-        
-        .course-header {
-            background: linear-gradient(135deg, var(--primary) 0%, #3a56d0 100%);
+
+        .course-header-banner {
+            background: linear-gradient(135deg, var(--primary-blue), #224abe);
+            height: 120px;
+            padding: 25px;
             color: white;
-            padding: 1.5rem;
             position: relative;
         }
-        
-        .course-header h5 {
-            font-weight: 600;
-            margin-bottom: 0.5rem;
-            font-size: 1.25rem;
+
+        .course-header-banner i.course-bg-icon {
+            position: absolute;
+            right: -10px;
+            bottom: -10px;
+            font-size: 80px;
+            opacity: 0.1;
+            transform: rotate(-15deg);
         }
-        
-        .course-stats {
-            display: flex;
-            gap: 1rem;
-            margin-top: 0.75rem;
-            font-size: 0.9rem;
+
+        .course-header-banner h2 {
+            font-weight: 700;
+            margin: 0;
+            font-size: 20px;
+            line-height: 1.3;
         }
-        
-        .stat-item {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            background: rgba(255, 255, 255, 0.2);
-            padding: 0.25rem 0.75rem;
-            border-radius: 20px;
-            font-weight: 500;
-        }
-        
-        .card-body {
+
+        .card-body-premium {
+            padding: 25px;
             flex-grow: 1;
             display: flex;
             flex-direction: column;
-            padding: 1.5rem;
         }
-        
-        .course-description {
-            color: #5c6c7f;
-            margin-bottom: 1.5rem;
-            flex-grow: 1;
-            line-height: 1.6;
-        }
-        
-        .btn-action {
-            border-radius: 8px;
-            padding: 0.5rem 1rem;
-            font-weight: 500;
-            font-size: 0.9rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.5rem;
-            transition: all 0.2s;
-        }
-        
-        .btn-detail {
-            width: 100%;
-            justify-content: center;
-            padding: 0.75rem;
-            font-size: 1rem;
-        }
-        
-        .btn-group {
+
+        .teacher-info {
             display: flex;
-            gap: 0.5rem;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 15px;
+            color: #4a5568;
+            font-weight: 600;
+            font-size: 14px;
         }
-        
+
+        .teacher-info i {
+            color: var(--primary-blue);
+        }
+
+        .course-description {
+            color: #718096;
+            font-size: 14px;
+            margin-bottom: 20px;
+            line-height: 1.6;
+            display: -webkit-box;
+            -webkit-line-clamp: 3;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .btn-premium {
+            background: linear-gradient(135deg, #4e73df, #224abe);
+            color: white;
+            border: none;
+            padding: 12px;
+            border-radius: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            width: 100%;
+        }
+
+        .btn-premium:hover {
+            background: linear-gradient(135deg, #224abe, #1a36a3);
+            color: white;
+            box-shadow: 0 5px 15px rgba(78, 115, 223, 0.4);
+        }
+
         .empty-state {
             text-align: center;
-            padding: 3rem 2rem;
-            background-color: white;
-            border-radius: 12px;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
-            margin: 2rem 0;
+            padding: 60px 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 25px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
         }
-        
-        .empty-state-icon {
-            font-size: 3.5rem;
-            color: var(--secondary);
-            margin-bottom: 1.5rem;
-            opacity: 0.7;
-        }
-        
-        .empty-state h3 {
-            font-weight: 600;
-            color: #2c3e50;
-            margin-bottom: 0.75rem;
-        }
-        
-        .empty-state p {
-            color: #7a8ba9;
-            margin-bottom: 1.5rem;
-            max-width: 500px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-        
-        .alert {
-            border-radius: 8px;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
-        }
-        
-        .btn-add-course {
-            padding: 0.75rem 1.5rem;
-            border-radius: 8px;
-            font-weight: 500;
-        }
-        /* Kamu bisa copas CSS dari halaman sebelumnya */
     </style>
 </head>
+
 <body>
-    <div class="container-fluid py-4">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h1 class="h3 mb-0 text-gray-800">
-                <i class="fas fa-book-reader me-2"></i> Mata Pelajaran Saya
-            </h1>
-            <a href="dashboard.php" class="btn btn-outline-secondary">
-                <i class="fas fa-arrow-left me-1"></i> Kembali ke Dashboard
+    <div class="container py-5">
+        <div class="page-header-styled">
+            <h1><i class="fas fa-book-reader me-2"></i> Mata Pelajaran Saya</h1>
+            <a href="dashboard.php" class="btn btn-outline-primary" style="border-radius: 12px; font-weight: 600;">
+                <i class="fas fa-arrow-left me-1"></i> Kembali
             </a>
         </div>
 
@@ -223,39 +202,43 @@ require_once '../includes/header.php';
             <?php if (count($courses) > 0): ?>
                 <?php foreach ($courses as $course): ?>
                     <div class="col-lg-4 col-md-6 mb-4">
-                        <div class="card card-course">
-                            <div class="course-header">
-                                <h5><?= htmlspecialchars($course['course_name']) ?></h5>
-                                <div class="course-stats">
-                                    <span class="stat-item">
-                                        <i class="fas fa-chalkboard-teacher"></i>
-                                        <?= htmlspecialchars($course['teacher_name']) ?>
-                                    </span>
-                                </div>
+                        <div class="card-course-premium">
+                            <div class="course-header-banner">
+                                <i class="fas fa-book-open course-bg-icon"></i>
+                                <h2><?= htmlspecialchars($course['course_name']) ?></h2>
                             </div>
-                            <div class="card-body">
+                            <div class="card-body-premium">
+                                <div class="teacher-info">
+                                    <i class="fas fa-chalkboard-teacher"></i>
+                                    <span><?= htmlspecialchars($course['teacher_name']) ?></span>
+                                </div>
                                 <p class="course-description">
-                                    <?= htmlspecialchars($course['description'] ?: 'Tidak ada deskripsi') ?>
+                                    <?= htmlspecialchars($course['description'] ?: 'Kelas ini belum memiliki deskripsi. Silakan klik tombol di bawah untuk melihat materi dan absensi.') ?>
                                 </p>
                                 <div class="mt-auto">
-                                    <a href="course_detail.php?id=<?= $course['id'] ?>" class="btn btn-primary btn-action btn-detail">
-                                        <i class="fas fa-eye me-2"></i> Lihat Materi
-                                    </a>
+                                    <a href="course_detail.php?id=<?= $course['id'] ?>" class="btn-premium">
+                                        <i class="fas fa-door-open me-2"></i> Masuk Kelas
+                                            </a>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
+                    <?php endforeach; ?>
             <?php else: ?>
-                <div class="col-12">
-                    <div class="empty-state">
-                        <div class="empty-state-icon">
-                            <i class="fas fa-book-open"></i>
+                    <div class="col-12">
+                        <div class="empty-state">
+                            <div class="mb-4" style="font-size: 60px; color: #cbd5e0;">
+                                <i class="fas fa-folder-open"></i>
+                            </div>
+                            <h3 style="font-weight: 800; color: #2d3748;">Belum Ada Mata Pelajaran</h3>
+                            <p class="text-muted">Anda tidak terdaftar di kelas manapun saat ini.<br>Hubungi admin atau guru
+                                Anda jika ini adalah kesalahan.</p>
+                            <a href="dashboard.php" class="btn btn-primary mt-3"
+                                style="border-radius: 12px; padding: 12px 30px;">
+                                Buka Dashboard
+                            </a>
                         </div>
-                        <h3>Belum Ada Mata Pelajaran</h3>
-                        <p class="text-muted">Anda belum tergabung ke mata pelajaran manapun. Silakan minta guru untuk menambahkan Anda atau lakukan pendaftaran mandiri jika tersedia.</p>
                     </div>
-                </div>
             <?php endif; ?>
         </div>
     </div>
@@ -263,4 +246,5 @@ require_once '../includes/header.php';
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <?php require_once '../includes/footer.php'; ?>
 </body>
+
 </html>

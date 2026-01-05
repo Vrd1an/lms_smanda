@@ -6,15 +6,18 @@ if (!isset($_SESSION['user_id'])) {
     exit();
 }
 
-function isAdmin() {
+function isAdmin()
+{
     return $_SESSION['role'] === 'admin';
 }
 
-function isTeacher() {
+function isTeacher()
+{
     return $_SESSION['role'] === 'teacher';
 }
 
-function isStudent() {
+function isStudent()
+{
     return $_SESSION['role'] === 'student';
 }
 ?>
