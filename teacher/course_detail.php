@@ -3,6 +3,7 @@ require_once '../includes/auth_check.php';
 require_once '../config/database.php';
 require_once '../includes/auto_attendance_checker.php';
 require_once '../includes/EmailHelper.php';
+require_once '../includes/NotificationHelper.php';
 
 $course_id = (int) ($_GET['id'] ?? 0);
 $user_id = $_SESSION['user_id'];
@@ -235,6 +236,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $user_id
                 ]);
 
+                $attendance_id = $pdo->lastInsertId();
+                NotificationHelper::init($pdo);
+
+                // 1. Notify that attendance was created/uploaded
+                NotificationHelper::notifyAttendanceCreated($attendance_id);
+
+                // 2. Check if it should be open NOW
+                date_default_timezone_set('Asia/Jakarta');
+                $now = new DateTime();
+                $start = new DateTime($attendance_date . ' ' . $start_time);
+                $end = new DateTime($attendance_date . ' ' . $end_time);
+
+                if ($now >= $start && $now <= $end) {
+                    NotificationHelper::notifyAttendanceOpened($attendance_id);
+                }
+
                 $_SESSION['success'] = "Daftar hadir berhasil dibuat.";
             }
         } catch (PDOException $e) {
@@ -351,34 +368,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $user_id
                 ]);
 
-                // Send email notifications
-                $stmtSiswa = $pdo->prepare("
-                    SELECT u.id, u.full_name, u.email 
-                    FROM enrollments e
-                    JOIN users u ON u.id = e.student_id
-                    WHERE e.course_id = ?
-                ");
-                $stmtSiswa->execute([$course_id]);
-                $students = $stmtSiswa->fetchAll();
 
+                // Send email notifications to all students
                 $assignmentId = $pdo->lastInsertId();
-                $loginLink = 'http://localhost/lms/login.php';
+                NotificationHelper::init($pdo);
+                NotificationHelper::notifyNewAssignment($course_id, $assignmentId, $title, $due_date);
 
-                foreach ($students as $student) {
-                    if (!empty($student['email'])) {
-                        EmailHelper::sendNewAssignmentNotification(
-                            $student['email'],
-                            $student['full_name'],
-                            $course['course_name'],
-                            $title,
-                            $course['teacher_name'],
-                            $dueDate,
-                            $loginLink,
-                            $student['id'],
-                            $assignmentId
-                        );
-                    }
-                }
 
                 $_SESSION['success'] = "Tugas berhasil diupload.";
             }
@@ -745,21 +740,7 @@ require_once '../includes/header.php';
         </a>
     </div>
 
-    <?php if (isset($_SESSION['success'])): ?>
-        <div class="alert alert-success border-0 shadow-sm mb-4"
-            style="border-radius: 15px; background: #dcfce7; color: #166534;">
-            <i class="fas fa-check-circle me-2"></i> <?= $_SESSION['success']; ?>
-        </div>
-        <?php unset($_SESSION['success']); ?>
-    <?php endif; ?>
-
-    <?php if (isset($_SESSION['error'])): ?>
-        <div class="alert alert-danger border-0 shadow-sm mb-4"
-            style="border-radius: 15px; background: #fee2e2; color: #991b1b;">
-            <i class="fas fa-exclamation-circle me-2"></i> <?= $_SESSION['error']; ?>
-        </div>
-        <?php unset($_SESSION['error']); ?>
-    <?php endif; ?>
+    <!-- FLASH MESSAGES REMOVED (Handled by footer overlays) -->
 
     <!-- Navigation Tabs -->
     <ul class="nav premium-nav-tabs" id="courseTabs" role="tablist">
@@ -1035,8 +1016,7 @@ require_once '../includes/header.php';
                                                     title="Lihat Detail">
                                                     <i class="fas fa-eye"></i>
                                                 </a>
-                                                <form method="POST" class="d-inline m-0"
-                                                    onsubmit="return confirm('Hapus data absensi ini?')">
+                                                <form method="POST" class="d-inline m-0 delete-attendance-form">
                                                     <input type="hidden" name="attendance_id" value="<?= $att['id'] ?>">
                                                     <button type="submit" name="delete_attendance"
                                                         class="btn btn-sm btn-outline-danger" style="border-radius: 8px;"
@@ -1153,8 +1133,7 @@ require_once '../includes/header.php';
                                         style="color: #059669; border-color: #059669;">
                                         <i class="fas fa-edit me-2"></i> EDIT INFO KELAS
                                     </a>
-                                    <form method="POST" action="courses.php" class="d-inline"
-                                        onsubmit="return confirm('Apakah Anda yakin ingin menghapus kelas ini?')">
+                                    <form method="POST" action="courses.php" class="d-inline delete-course-form">
                                         <input type="hidden" name="course_id" value="<?= $course_id ?>">
                                         <button type="submit" name="delete_course"
                                             class="btn btn-outline-danger btn-premium py-2 w-100 text-start">

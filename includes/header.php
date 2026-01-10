@@ -13,7 +13,39 @@ require_once __DIR__ . '/auth_check.php';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo isset($page_title) ? $page_title : 'LMS'; ?></title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
+        /* ================= PREMIUM SWEETALERT STYLES ================= */
+        .swal2-popup {
+            border-radius: 20px !important;
+            padding: 2rem !important;
+            font-family: 'Poppins', sans-serif !important;
+        }
+
+        .swal2-title {
+            font-weight: 700 !important;
+            color: #2d3748 !important;
+        }
+
+        .swal2-styled.swal2-confirm {
+            background: linear-gradient(135deg, #4e73df 0%, #1e3cba 100%) !important;
+            border-radius: 12px !important;
+            padding: 12px 30px !important;
+            font-weight: 600 !important;
+            box-shadow: 0 4px 15px rgba(78, 115, 223, 0.4) !important;
+        }
+
+        .swal2-styled.swal2-cancel {
+            border-radius: 12px !important;
+            padding: 12px 30px !important;
+            font-weight: 600 !important;
+        }
+
+        .swal2-icon {
+            border-width: 3px !important;
+        }
+
         /* ================= GLOBAL RESET ================= */
         * {
             box-sizing: border-box;
@@ -100,12 +132,26 @@ require_once __DIR__ . '/auth_check.php';
 
         .header-role {
             font-size: 11px;
-            background: var(--gray-100);
-            color: var(--gray-700);
-            padding: 2px 8px;
-            border-radius: var(--radius-sm);
-            font-weight: 600;
-            text-transform: capitalize;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .header-role.student-role {
+            background: #dcfce7;
+            color: #15803d;
+        }
+
+        .header-role.teacher-role {
+            background: #e0e7ff;
+            color: #4338ca;
+        }
+
+        .header-role.admin-role {
+            background: #fee2e2;
+            color: #991b1b;
         }
 
         .header-right {
@@ -249,27 +295,45 @@ require_once __DIR__ . '/auth_check.php';
         .missions-dropdown {
             display: none;
             position: fixed;
-            right: 24px;
-            top: 75px;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
             background: white;
-            width: 380px;
+            width: 450px;
+            max-width: 90vw;
             border-radius: 20px;
-            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.15);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
             z-index: 2000;
             border: 1px solid #e3e6f0;
             overflow: hidden;
-            animation: slideDownFade 0.3s ease-out;
+            animation: modalFadeIn 0.3s ease-out;
         }
 
-        @keyframes slideDownFade {
+        .notification-backdrop {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(3px);
+            z-index: 1999;
+        }
+
+        .notification-backdrop.active {
+            display: block;
+        }
+
+        @keyframes modalFadeIn {
             from {
                 opacity: 0;
-                transform: translateY(-15px);
+                transform: translate(-50%, -48%);
             }
 
             to {
                 opacity: 1;
-                transform: translateY(0);
+                transform: translate(-50%, -50%);
             }
         }
 
@@ -447,15 +511,23 @@ require_once __DIR__ . '/auth_check.php';
             box-shadow: var(--shadow-sm);
         }
 
-        /* ================= ROLE-SPECIFIC STYLES ================= */
-        .teacher-role {
-            background: linear-gradient(135deg, #8b5cf6, #7c3aed);
-            color: white;
+        /* ================= STUDENT NAVIGATION ================= */
+        .student-nav-link {
+            text-decoration: none;
+            color: var(--gray-700);
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: var(--radius-md);
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
         }
 
-        .admin-role {
-            background: linear-gradient(135deg, #ec4899, #db2777);
-            color: white;
+        .student-nav-link:hover {
+            background: var(--gray-100);
+            color: var(--primary-color);
         }
 
         /* ================= CLOSE DROPDOWN ON CLICK OUTSIDE ================= */
@@ -566,6 +638,31 @@ require_once __DIR__ . '/auth_check.php';
                     $student_id = $_SESSION['user_id'];
                     $missions = [];
 
+                    // 0. FRIEND REQUESTS (Social Notifications)
+                    try {
+                        $stmtFriends = $pdo->prepare("
+                            SELECT f.id, f.created_at, u.full_name
+                            FROM friendships f
+                            JOIN users u ON u.id = f.user_id
+                            WHERE f.friend_id = ? AND f.status = 'pending'
+                            ORDER BY f.created_at DESC LIMIT 5
+                        ");
+                        $stmtFriends->execute([$student_id]);
+                        while ($row = $stmtFriends->fetch()) {
+                            $missions[] = [
+                                'title' => 'Friend Request',
+                                'desc' => $row['full_name'] . ' ingin berteman dengan Anda',
+                                'icon' => '<i class="fas fa-user-plus"></i>',
+                                'type' => 'friend',
+                                'status_text' => 'BARU',
+                                'status_class' => 'status-main',
+                                'url' => '/lms/student/friends.php'
+                            ];
+                        }
+                    } catch (Exception $e) {
+                        // Silent fail if friendships table doesn't exist
+                    }
+
                     // 1. EMERGENCY QUESTS (Active Attendance)
                     $stmtAtt = $pdo->prepare("
                         SELECT a.id, a.course_id, c.course_name, a.end_time 
@@ -646,12 +743,43 @@ require_once __DIR__ . '/auth_check.php';
                     }));
                     ?>
                     <button id="missionBtn" class="missions-btn">
-                        <i class="fas fa-khanda"></i>
-                        <span>Quest Log</span>
+                        <i class="fas fa-bell"></i>
+                        <span>Notifikasi</span>
                         <?php if ($pending_count > 0): ?>
                             <span class="missions-badge"><?php echo $pending_count; ?></span>
                         <?php endif; ?>
                     </button>
+                <?php endif; ?>
+
+                <!-- ================= STUDENT NAVIGATION ================= -->
+                <?php if (isStudent()): ?>
+                    <a href="/lms/student/leaderboard.php" class="student-nav-link">
+                        <i class="fas fa-trophy"></i><span>Leaderboard</span>
+                    </a>
+                    <a href="/lms/student/search_users.php" class="student-nav-link">
+                        <i class="fas fa-search"></i><span>Cari Teman</span>
+                    </a>
+                    <a href="/lms/student/friends.php" class="student-nav-link">
+                        <i class="fas fa-user-friends"></i><span>Teman</span>
+                    </a>
+                    <?php
+                    // Get unread messages count for badge
+                    $unread_count = 0;
+                    try {
+                        $stmtUnread = $pdo->prepare("SELECT COUNT(*) as unread FROM messages WHERE receiver_id = ? AND is_read = 0");
+                        $stmtUnread->execute([$student_id]);
+                        $unread_result = $stmtUnread->fetch();
+                        $unread_count = $unread_result['unread'] ?? 0;
+                    } catch (Exception $e) {
+                    }
+                    ?>
+                    <a href="/lms/student/chat.php" class="student-nav-link" style="position: relative;">
+                        <i class="fas fa-comments"></i><span>Chat</span>
+                        <?php if ($unread_count > 0): ?>
+                            <span class="missions-badge"
+                                style="position: absolute; top: 5px; right: 5px;"><?= $unread_count ?></span>
+                        <?php endif; ?>
+                    </a>
                 <?php endif; ?>
 
                 <!-- ================= TEACHER NAVIGATION ================= -->
@@ -719,9 +847,9 @@ require_once __DIR__ . '/auth_check.php';
         <div id="missionBox" class="missions-dropdown">
             <div class="missions-header">
                 <div style="display: flex; align-items: center; gap: 15px;">
-                    <i class="fas fa-khanda"></i>
+                    <i class="fas fa-bell"></i>
                     <div>
-                        <div style="font-size: 14px; font-weight: 800;">QUEST LOG</div>
+                        <div style="font-size: 14px; font-weight: 800;">NOTIFIKASI</div>
                         <div class="progress"
                             style="height: 6px; width: 100px; background: #e3e6f0; border-radius: 10px; margin-top: 4px;">
                             <div class="progress-bar"
@@ -739,51 +867,57 @@ require_once __DIR__ . '/auth_check.php';
                     }
                     ?>
                     <div style="text-align: right;">
-                        <div style="font-size: 16px; color: #d97706; font-weight: 800;">Level <?= $student_progress['current_level'] ?></div>
-                        <div style="font-size: 9px; color: #718096; font-weight: 700;"><?= number_format($student_progress['total_xp']) ?> XP</div>
+                        <div style="font-size: 16px; color: #d97706; font-weight: 800;">Level
+                            <?= $student_progress['current_level'] ?>
+                        </div>
+                        <div style="font-size: 9px; color: #718096; font-weight: 700;">
+                            <?= number_format($student_progress['total_xp']) ?> XP
+                        </div>
                     </div>
                 <?php endif; ?>
             </div>
 
-        <div class="missions-list">
-            <?php if (empty($missions)): ?>
-                <div class="no-missions">
-                    <i class="fas fa-ghost fa-2x mb-3" style="opacity: 0.2;"></i>
-                    <p>No active quests found.<br>You are all caught up!</p>
-                </div>
-            <?php else: ?>
-                <?php foreach ($missions as $m): ?>
-                    <div class="mission-item mission-type-<?php echo $m['type']; ?>"
-                        onclick="window.location.href='<?php echo $m['url']; ?>'">
-                        <div class="mission-icon">
-                            <?php echo $m['icon']; ?>
-                        </div>
-                        <div class="mission-content">
-                            <div class="mission-title">
-                                <?php echo htmlspecialchars($m['title']); ?>
-                            </div>
-                            <div class="mission-desc">
-                                <?php echo htmlspecialchars($m['desc']); ?>
-                            </div>
-                            <div class="mission-xp">
-                                <i class="fas fa-star" style="font-size: 8px;"></i>
-                                <?php echo $m['xp']; ?> XP
-                            </div>
-                        </div>
-                        <div class="mission-status <?php echo $m['status_class']; ?>">
-                            <?php echo $m['status_text']; ?>
-                        </div>
+            <div class="missions-list">
+                <?php if (empty($missions)): ?>
+                    <div class="no-missions">
+                        <i class="fas fa-ghost fa-2x mb-3" style="opacity: 0.2;"></i>
+                        <p>No active quests found.<br>You are all caught up!</p>
                     </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
-        </div>
+                <?php else: ?>
+                    <?php foreach ($missions as $m): ?>
+                        <div class="mission-item mission-type-<?php echo $m['type']; ?>"
+                            onclick="window.location.href='<?php echo $m['url']; ?>'">
+                            <div class="mission-icon">
+                                <?php echo $m['icon']; ?>
+                            </div>
+                            <div class="mission-content">
+                                <div class="mission-title">
+                                    <?php echo htmlspecialchars($m['title']); ?>
+                                </div>
+                                <div class="mission-desc">
+                                    <?php echo htmlspecialchars($m['desc']); ?>
+                                </div>
+                                <?php if (isset($m['xp'])): ?>
+                                    <div class="mission-xp">
+                                        <i class="fas fa-star" style="font-size: 8px;"></i>
+                                        <?php echo $m['xp']; ?> XP
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <div class="mission-status <?php echo $m['status_class']; ?>">
+                                <?php echo $m['status_text']; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
 
-        <div style="padding: 15px; border-top: 1px solid #e3e6f0; text-align: center; background: #f8f9fc;">
-            <a href="/lms/student/dashboard.php"
-                style="color: var(--primary-blue); font-size: 12px; text-decoration: none; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; display: block;">
-                Open Command Center <i class="fas fa-chevron-right ms-1"></i>
-            </a>
-        </div>
+            <div style="padding: 15px; border-top: 1px solid #e3e6f0; text-align: center; background: #f8f9fc;">
+                <a href="/lms/student/dashboard.php"
+                    style="color: var(--primary-blue); font-size: 12px; text-decoration: none; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; display: block;">
+                    Open Command Center <i class="fas fa-chevron-right ms-1"></i>
+                </a>
+            </div>
         </div>
     <?php endif; ?>
 

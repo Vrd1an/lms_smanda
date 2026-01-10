@@ -3,63 +3,11 @@ require_once '../includes/auth_check.php';
 require_once '../config/database.php';
 
 if (!isAdmin()) {
-  header('Location: ../../login.php');
+  header('Location: ../login.php');
   exit();
 }
 
-/**
- * Simple AJAX endpoints handled in the same file:
- * - ?ajax=recent_submissions       -> returns JSON recent submissions
- * - ?ajax=pending_count            -> returns JSON pending grading count
- *
- * These endpoints do light queries and return JSON for the frontend to poll.
- */
-if (isset($_GET['ajax'])) {
-  header('Content-Type: application/json; charset=utf-8');
-  $which = $_GET['ajax'];
-
-  try {
-    if ($which === 'recent_submissions') {
-      $stmt = $pdo->prepare("
-                SELECT s.id AS submission_id, s.upload_time, s.file_path, s.status,
-                       t.id AS task_id, t.title AS task_title, t.deadline,
-                       u.id AS user_id, u.full_name, u.class
-                FROM submissions s
-                LEFT JOIN users u ON u.id = s.user_id
-                LEFT JOIN tasks t ON t.id = s.task_id
-                ORDER BY s.upload_time DESC
-                LIMIT 8
-            ");
-      $stmt->execute();
-      $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-      echo json_encode(['success' => true, 'data' => $rows]);
-      exit();
-    }
-
-    if ($which === 'pending_count') {
-      // pending grading: submitted but no grade record
-      $stmt = $pdo->prepare("
-                SELECT COUNT(*) AS pending_count
-                FROM submissions s
-                LEFT JOIN grades g ON g.submission_id = s.id
-                WHERE s.status = 'submitted' AND g.id IS NULL
-            ");
-      $stmt->execute();
-      $c = (int) $stmt->fetchColumn();
-      echo json_encode(['success' => true, 'data' => ['pending_count' => $c]]);
-      exit();
-    }
-
-    // fallback
-    echo json_encode(['success' => false, 'msg' => 'invalid_ajax']);
-    exit();
-  } catch (PDOException $e) {
-    echo json_encode(['success' => false, 'msg' => 'db_error', 'error' => $e->getMessage()]);
-    exit();
-  }
-}
-
-// Normal page render (server-side initial data)
+// Get statistics
 try {
   $stmt = $pdo->query("SELECT COUNT(*) as total FROM users WHERE role = 'teacher'");
   $teacher_count = (int) $stmt->fetch()['total'];
@@ -69,64 +17,29 @@ try {
 
   $stmt = $pdo->query("SELECT COUNT(*) as total FROM courses");
   $course_count = (int) $stmt->fetch()['total'];
+
+  $stmt = $pdo->query("SELECT COUNT(*) as total FROM enrollments");
+  $enrollment_count = (int) $stmt->fetch()['total'];
 } catch (PDOException $e) {
-  // if tables missing, fall back to zeros
-  $teacher_count = $student_count = $course_count = 0;
+  $teacher_count = $student_count = $course_count = $enrollment_count = 0;
 }
 
-// fetch recent users preview (optional)
+// Get recent activity (combined users and courses)
 try {
-  $recentUsersStmt = $pdo->query("SELECT id, full_name, role, class, created_at FROM users ORDER BY created_at DESC LIMIT 8");
-  $recentUsers = $recentUsersStmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) {
-  $recentUsers = [];
-}
-
-// server-side fetch for upcoming deadlines and initial recent submissions + pending count
-try {
-  // upcoming deadlines (7 days)
-  $stmt = $pdo->prepare("
-        SELECT id, title, deadline, class, type
-        FROM tasks
-        WHERE DATE(deadline) BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)
-        ORDER BY deadline ASC
-        LIMIT 6
-    ");
-  $stmt->execute();
-  $upcoming = $stmt->fetchAll(PDO::FETCH_ASSOC);
-} catch (PDOException $e) {
-  $upcoming = [];
-}
-
-try {
-  // initial recent submissions (same as AJAX)
-  $stmt = $pdo->prepare("
-        SELECT s.id AS submission_id, s.upload_time, s.file_path, s.status,
-               t.id AS task_id, t.title AS task_title, t.deadline,
-               u.id AS user_id, u.full_name, u.class
-        FROM submissions s
-        LEFT JOIN users u ON u.id = s.user_id
-        LEFT JOIN tasks t ON t.id = s.task_id
-        ORDER BY s.upload_time DESC
+  $stmt = $pdo->query("
+        (SELECT 'user' as type, id, full_name as title, role as subtitle, created_at FROM users ORDER BY created_at DESC LIMIT 5)
+        UNION
+        (SELECT 'course' as type, c.id, c.course_name as title, u.full_name as subtitle, c.created_at 
+         FROM courses c 
+         LEFT JOIN teachers t ON c.teacher_id = t.id
+         LEFT JOIN users u ON t.user_id = u.id
+         ORDER BY c.created_at DESC LIMIT 5)
+        ORDER BY created_at DESC
         LIMIT 8
     ");
-  $stmt->execute();
-  $recentSubmissions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+  $recent_activity = $stmt->fetchAll();
 } catch (PDOException $e) {
-  $recentSubmissions = [];
-}
-
-try {
-  $stmt = $pdo->prepare("
-        SELECT COUNT(*) AS pending_count
-        FROM submissions s
-        LEFT JOIN grades g ON g.submission_id = s.id
-        WHERE s.status = 'submitted' AND g.id IS NULL
-    ");
-  $stmt->execute();
-  $pendingCount = (int) $stmt->fetchColumn();
-} catch (PDOException $e) {
-  $pendingCount = 0;
+  $recent_activity = [];
 }
 
 require_once '../includes/header.php';
@@ -135,439 +48,332 @@ require_once '../includes/header.php';
 <html lang="id">
 
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Admin Dashboard — Sistem LMS</title>
-
+  <meta charset="UTF-8">
+  <title>Admin Dashboard</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
-
   <style>
-    :root {
-      --bg: #f4f7fb;
-      --card: #fff;
-      --accent: #4e73df;
-      --muted: #6c757d;
-    }
-
-    * {
-      font-family: Poppins, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
-    }
-
     body {
-      background: var(--bg);
-      color: #222;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
     }
 
-    .container-dashboard {
-      max-width: 1200px;
-      margin: 28px auto;
-      padding: 0 16px;
+    .dashboard-container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
     }
 
-    .header-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 18px;
-    }
-
-    .header-title h1 {
-      font-size: 1.5rem;
-      margin: 0;
-      font-weight: 700;
-      color: #111;
-    }
-
-    .user-welcome {
-      font-size: 0.95rem;
-      color: var(--muted);
-      display: flex;
-      gap: 0.6rem;
-      align-items: center;
-    }
-
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 16px;
-      margin-bottom: 20px;
-    }
-
-    .kpi-card {
-      background: var(--card);
-      border-radius: 12px;
-      padding: 18px;
-      box-shadow: 0 6px 22px rgba(38, 50, 80, 0.06);
-      border: 1px solid rgba(0, 0, 0, 0.03);
+    /* Premium Stats Cards */
+    .stat-card {
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.85));
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 2rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      transition: all 0.3s ease;
       position: relative;
       overflow: hidden;
     }
 
-    .kpi-icon {
-      width: 52px;
-      height: 52px;
-      border-radius: 10px;
+    .stat-card:hover {
+      transform: translateY(-10px);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 150px;
+      height: 150px;
+      background: var(--card-color);
+      border-radius: 50%;
+      opacity: 0.1;
+      transform: translate(50%, -50%);
+    }
+
+    .stat-icon {
+      width: 70px;
+      height: 70px;
+      border-radius: 18px;
       display: flex;
       align-items: center;
       justify-content: center;
+      font-size: 32px;
       color: white;
-      font-size: 1.15rem;
-      margin-right: 12px
+      margin-bottom: 1rem;
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.15);
     }
 
-    .kpi-title {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin: 0
+    .stat-value {
+      font-size: 48px;
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: 0.5rem;
     }
 
-    .kpi-value {
-      font-size: 1.6rem;
-      font-weight: 700;
-      margin-top: 6px
+    .stat-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: 1px;
     }
 
-    .card-compact {
+    /* Activity Feed */
+    .activity-card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 2rem;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .section-title {
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 1.5rem;
+      color: #2d3748;
+    }
+
+    .activity-item {
+      padding: 1rem;
+      border-radius: 12px;
+      margin-bottom: 0.5rem;
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+
+    .activity-item:hover {
+      background: #f8f9fc;
+      transform: translateX(5px);
+    }
+
+    .activity-icon {
+      width: 45px;
+      height: 45px;
+      border-radius: 12px;
       display: flex;
       align-items: center;
-      gap: 12px
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
     }
 
-    .main-grid {
-      display: grid;
-      grid-template-columns: 1fr 360px;
-      gap: 18px;
-    }
-
-    @media (max-width:992px) {
-      .main-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .panel {
-      background: var(--card);
+    .role-badge {
+      padding: 4px 10px;
       border-radius: 12px;
-      padding: 16px;
-      box-shadow: 0 6px 18px rgba(33, 40, 66, 0.04);
-      border: 1px solid rgba(0, 0, 0, 0.03);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
     }
 
-    .panel h5 {
-      margin: 0 0 12px 0;
+    .role-student {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .role-teacher {
+      background: #e0e7ff;
+      color: #4338ca;
+    }
+
+    .role-admin {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    /* Quick Actions */
+    .action-btn {
+      background: white;
+      border: 2px solid #e3e6f0;
+      border-radius: 15px;
+      padding: 1.25rem;
+      text-align: center;
+      transition: all 0.3s;
+      text-decoration: none;
+      display: block;
+      color: #2d3748;
       font-weight: 700;
     }
 
-    .table-small td,
-    .table-small th {
-      padding: 8px 10px;
-      vertical-align: middle
+    .action-btn:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 10px 25px rgba(78, 115, 223, 0.15);
+      border-color: #4e73df;
+      color: #4e73df;
     }
 
-    .muted {
-      color: var(--muted);
-      font-size: 0.9rem;
-    }
-
-    .small-muted {
-      font-size: 0.85rem;
-      color: #98a0aa
-    }
-
-    .pending-badge {
-      background: linear-gradient(135deg, #ffd8a8, #ffb86b);
-      padding: 8px 12px;
-      border-radius: 10px;
-      font-weight: 700
-    }
-
-    .sub-file {
-      font-size: 0.85rem;
-      color: #3b3b3b
-    }
-
-    .link-btn {
-      text-decoration: none;
-      color: var(--accent);
-      font-weight: 600
+    .action-icon {
+      width: 60px;
+      height: 60px;
+      border-radius: 15px;
+      margin: 0 auto 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
     }
   </style>
 </head>
 
 <body>
-  <div class="container-dashboard">
-    <div class="header-row">
-      <div class="header-title">
-        <h1><i class="fas fa-tachometer-alt me-2" style="color:var(--accent)"></i> Admin Dashboard</h1>
-        <div class="muted">Sistem LMS — SMAN 2 Cianjur</div>
+  <div class="dashboard-container">
+    <!-- Welcome Header -->
+    <div class="mb-5 text-center">
+      <h1 class="text-white fw-bold mb-2" style="font-size: 42px; text-shadow: 2px 2px 4px rgba(0,0,0,0.2);">
+        Dashboard Admin
+      </h1>
+      <p class="text-white" style="font-size: 18px; opacity: 0.9;">
+        Selamat datang, <?= htmlspecialchars($_SESSION['full_name']) ?>! 👋
+      </p>
+    </div>
+
+    <!-- Statistics Grid -->
+    <div class="row g-4 mb-4">
+      <div class="col-md-3">
+        <div class="stat-card" style="--card-color: #15803d;">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #15803d, #166534);">
+            <i class="fas fa-user-graduate"></i>
+          </div>
+          <div class="stat-value" style="color: #15803d;"><?= $student_count ?></div>
+          <div class="stat-label">Total Siswa</div>
+        </div>
       </div>
-      <div class="user-welcome">
-        <div style="text-align:right">
-          <div style="font-weight:600">
-            <?= htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username'] ?? 'Admin') ?></div>
-          <div class="muted">Selamat datang — Admin</div>
+      <div class="col-md-3">
+        <div class="stat-card" style="--card-color: #4338ca;">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #4338ca, #3730a3);">
+            <i class="fas fa-chalkboard-teacher"></i>
+          </div>
+          <div class="stat-value" style="color: #4338ca;"><?= $teacher_count ?></div>
+          <div class="stat-label">Total Guru</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="stat-card" style="--card-color: #d97706;">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #d97706, #b45309);">
+            <i class="fas fa-book-open"></i>
+          </div>
+          <div class="stat-value" style="color: #d97706;"><?= $course_count ?></div>
+          <div class="stat-label">Pelajaran</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="stat-card" style="--card-color: #2563eb;">
+          <div class="stat-icon" style="background: linear-gradient(135deg, #2563eb, #1d4ed8);">
+            <i class="fas fa-users"></i>
+          </div>
+          <div class="stat-value" style="color: #2563eb;"><?= $enrollment_count ?></div>
+          <div class="stat-label">Enrollments</div>
         </div>
       </div>
     </div>
 
-    <!-- KPI Cards -->
-    <div class="kpi-grid">
-      <div class="kpi-card card-compact">
-        <div class="kpi-icon" style="background:linear-gradient(135deg,#5a8df6,#2d6cdf)"><i
-            class="fas fa-chalkboard-teacher"></i></div>
-        <div>
-          <p class="kpi-title">Total Guru</p>
-          <div class="kpi-value"><?= number_format($teacher_count) ?></div>
-          <div class="muted" style="margin-top:6px">Guru terdaftar</div>
-        </div>
-      </div>
-      <div class="kpi-card card-compact">
-        <div class="kpi-icon" style="background:linear-gradient(135deg,#28c27f,#14a56a)"><i
-            class="fas fa-user-graduate"></i></div>
-        <div>
-          <p class="kpi-title">Total Siswa</p>
-          <div class="kpi-value"><?= number_format($student_count) ?></div>
-          <div class="muted" style="margin-top:6px">Siswa aktif</div>
-        </div>
-      </div>
-      <div class="kpi-card card-compact">
-        <div class="kpi-icon" style="background:linear-gradient(135deg,#f6c23e,#f0a71a)"><i
-            class="fas fa-book-open"></i></div>
-        <div>
-          <p class="kpi-title">Mata Pelajaran</p>
-          <div class="kpi-value"><?= number_format($course_count) ?></div>
-          <div class="muted" style="margin-top:6px">Course tersedia</div>
-        </div>
-      </div>
-      <div class="kpi-card card-compact">
-        <div style="flex:1">
-          <p class="kpi-title">Pending Grading</p>
-          <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
-            <div id="pendingCount" class="pending-badge"><?= number_format($pendingCount) ?></div>
-            <div class="muted">Jumlah submission belum dinilai</div>
+    <div class="row g-4">
+      <!-- Recent Activity -->
+      <div class="col-lg-8">
+        <div class="activity-card">
+          <div class="section-title">
+            <i class="fas fa-clock me-2" style="color: #4e73df;"></i>
+            Aktivitas Terbaru
           </div>
-        </div>
-        <div style="width:90px;text-align:center"><a href="manage_submissions.php" class="link-btn">Lihat</a></div>
-      </div>
-    </div>
-
-    <!-- Quick actions -->
-    <div class="panel" style="margin-bottom:18px">
-      <h5>Aksi Cepat</h5>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:8px">
-        <a class="link-btn" href="add_student.php"><i class="fas fa-user-plus"></i> Tambah Siswa</a>
-        <a class="link-btn" href="add_teacher.php"><i class="fas fa-chalkboard-teacher"></i> Tambah Guru</a>
-        <a class="link-btn" href="manage_users.php"><i class="fas fa-users-cog"></i> Kelola Pengguna</a>
-        <a class="link-btn" href="manage_courses.php"><i class="fas fa-book"></i> Kelola Mata Pelajaran</a>
-        <a class="link-btn" href="../reports/index.php"><i class="fas fa-file-alt"></i> Laporan</a>
-        <a class="link-btn" href="settings.php"><i class="fas fa-cog"></i> Pengaturan</a>
-      </div>
-    </div>
-
-    <!-- Main grid -->
-    <div class="main-grid">
-      <!-- Left column: Recent Submissions + Recent users -->
-      <div>
-        <div class="panel mb-3">
-          <h5>Recent Submissions</h5>
-          <p class="small-muted">8 upload terakhir — klik untuk buka / beri nilai.</p>
-
-          <div id="recentSubmissionsWrap">
-            <?php if (empty($recentSubmissions)): ?>
-              <div class="muted">Belum ada submission.</div>
-            <?php else: ?>
-              <div class="table-responsive">
-                <table class="table table-small table-borderless align-middle">
-                  <thead>
-                    <tr class="text-muted small">
-                      <th>#</th>
-                      <th>Pengguna</th>
-                      <th>Tugas</th>
-                      <th>Waktu</th>
-                      <th>Status</th>
-                      <th>Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody id="recentSubmissionsTable">
-                    <?php foreach ($recentSubmissions as $i => $r): ?>
-                      <tr>
-                        <td><?= $i + 1 ?></td>
-                        <td><?= htmlspecialchars($r['full_name'] ?? '-') ?>
-                          <div class="small-muted"><?= htmlspecialchars($r['class'] ?? '-') ?></div>
-                        </td>
-                        <td class="sub-file"><?= htmlspecialchars($r['task_title'] ?? '—') ?></td>
-                        <td class="small-muted">
-                          <?= htmlspecialchars(date('d M Y H:i', strtotime($r['upload_time'] ?? 'now'))) ?></td>
-                        <td class="small-muted"><?= htmlspecialchars(ucfirst($r['status'] ?? '-')) ?></td>
-                        <td>
-                          <?php if (!empty($r['file_path'])): ?>
-                            <a class="link-btn" href="<?= htmlspecialchars($r['file_path']) ?>" target="_blank">Download</a>
-                          <?php else: ?>
-                            <a class="link-btn"
-                              href="manage_submissions.php?submission=<?= urlencode($r['submission_id']) ?>">Lihat</a>
-                          <?php endif; ?>
-                        </td>
-                      </tr>
-                    <?php endforeach; ?>
-                  </tbody>
-                </table>
-              </div>
-            <?php endif; ?>
-          </div>
-        </div>
-
-        <div class="panel">
-          <h5>Pengguna Terbaru</h5>
-          <p class="small-muted">Daftar 8 pengguna terbaru.</p>
-          <div class="table-responsive">
-            <table class="table table-small table-borderless align-middle">
-              <thead>
-                <tr class="text-muted small">
-                  <th>#</th>
-                  <th>Nama</th>
-                  <th>Role</th>
-                  <th>Kelas</th>
-                  <th>Terdaftar</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php if (empty($recentUsers)): ?>
-                  <tr>
-                    <td colspan="5" class="text-center muted py-3">Belum ada data terbaru</td>
-                  </tr>
-                <?php else:
-                  foreach ($recentUsers as $i => $ru): ?>
-                    <tr>
-                      <td><?= $i + 1 ?></td>
-                      <td><?= htmlspecialchars($ru['full_name']) ?></td>
-                      <td><?= htmlspecialchars(ucfirst($ru['role'])) ?></td>
-                      <td><?= htmlspecialchars($ru['class'] ?? '-') ?></td>
-                      <td class="muted"><?= htmlspecialchars(date('d M Y', strtotime($ru['created_at'] ?? 'now'))) ?></td>
-                    </tr>
-                  <?php endforeach; endif; ?>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Right column: Pending & Upcoming -->
-      <aside>
-        <div class="panel mb-3">
-          <h5>Pending Grading</h5>
-          <p class="small-muted">Submission yang belum dinilai.</p>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <div style="font-size:1.8rem;font-weight:700" id="pendingCountLarge"><?= number_format($pendingCount) ?>
-            </div>
-            <a class="link-btn" href="manage_submissions.php">Buka daftar</a>
-          </div>
-        </div>
-
-        <div class="panel mb-3">
-          <h5>Upcoming Deadlines (7 hari)</h5>
-          <?php if (empty($upcoming)): ?>
-            <div class="muted">Tidak ada tenggat terdekat.</div>
+          <?php if (empty($recent_activity)): ?>
+            <p class="text-muted text-center py-4">Belum ada aktivitas</p>
           <?php else: ?>
-            <ul class="list-unstyled" style="margin:0;padding-left:0">
-              <?php foreach ($upcoming as $u): ?>
-                <li style="padding:10px 0;border-bottom:1px solid #f1f3f6">
-                  <div style="font-weight:600"><?= htmlspecialchars($u['title']) ?></div>
-                  <div class="small-muted"><?= htmlspecialchars($u['class'] ?? '-') ?> •
-                    <?= htmlspecialchars(date('d M Y H:i', strtotime($u['deadline']))) ?></div>
-                  <div style="margin-top:6px"><a class="link-btn"
-                      href="manage_tasks.php?task=<?= urlencode($u['id']) ?>">Lihat Tugas</a></div>
-                </li>
-              <?php endforeach; ?>
-            </ul>
+            <?php foreach ($recent_activity as $item): ?>
+              <div class="activity-item d-flex align-items-center gap-3">
+                <?php if ($item['type'] === 'user'): ?>
+                  <div class="activity-icon" style="background: #e0e7ff; color: #4338ca;">
+                    <i class="fas fa-user"></i>
+                  </div>
+                  <div class="flex-grow-1">
+                    <div class="fw-bold"><?= htmlspecialchars($item['title']) ?></div>
+                    <div class="small text-muted">Pengguna baru ditambahkan</div>
+                  </div>
+                  <span class="role-badge role-<?= $item['subtitle'] ?>">
+                    <?= ucfirst($item['subtitle']) ?>
+                  </span>
+                <?php else: ?>
+                  <div class="activity-icon" style="background: #fef3c7; color: #d97706;">
+                    <i class="fas fa-book"></i>
+                  </div>
+                  <div class="flex-grow-1">
+                    <div class="fw-bold"><?= htmlspecialchars($item['title']) ?></div>
+                    <div class="small text-muted">Guru: <?= htmlspecialchars($item['subtitle'] ?? 'N/A') ?></div>
+                  </div>
+                <?php endif; ?>
+                <small class="text-muted"><?= date('d M', strtotime($item['created_at'])) ?></small>
+              </div>
+            <?php endforeach; ?>
           <?php endif; ?>
         </div>
+      </div>
 
-        <div class="panel">
-          <h5>Tips & Shortcut</h5>
-          <ol class="small-muted" style="padding-left:18px;margin:0">
-            <li>Lengkapi data guru tanpa NIP/NUPTK.</li>
-            <li>Gunakan import CSV untuk menambah banyak siswa sekaligus.</li>
-            <li>Periksa pending grading setiap hari agar penilaian tepat waktu.</li>
-          </ol>
+      <!-- Quick Actions -->
+      <div class="col-lg-4">
+        <div class="activity-card">
+          <div class="section-title">
+            <i class="fas fa-bolt me-2" style="color: #f6c23e;"></i>
+            Quick Actions
+          </div>
+          <div class="row g-3">
+            <div class="col-6">
+              <a href="add_student.php" class="action-btn">
+                <div class="action-icon" style="background: #dcfce7; color: #15803d;">
+                  <i class="fas fa-user-plus"></i>
+                </div>
+                <div>Tambah Siswa</div>
+              </a>
+            </div>
+            <div class="col-6">
+              <a href="manage_teachers.php" class="action-btn">
+                <div class="action-icon" style="background: #e0e7ff; color: #4338ca;">
+                  <i class="fas fa-chalkboard-teacher"></i>
+                </div>
+                <div>Kelola Guru</div>
+              </a>
+            </div>
+            <div class="col-6">
+              <a href="manage_courses.php" class="action-btn">
+                <div class="action-icon" style="background: #fef3c7; color: #d97706;">
+                  <i class="fas fa-book"></i>
+                </div>
+                <div>Pelajaran</div>
+              </a>
+            </div>
+            <div class="col-6">
+              <a href="manage_users.php" class="action-btn">
+                <div class="action-icon" style="background: #dbeafe; color: #2563eb;">
+                  <i class="fas fa-users-cog"></i>
+                </div>
+                <div>Users</div>
+              </a>
+            </div>
+            <div class="col-6">
+              <a href="manage_report_cards.php" class="action-btn">
+                <div class="action-icon" style="background: #fce4ec; color: #c2185b;">
+                  <i class="fas fa-file-alt"></i>
+                </div>
+                <div>Raport</div>
+              </a>
+            </div>
+            <div class="col-6">
+              <a href="announcements.php" class="action-btn">
+                <div class="action-icon" style="background: #fff3e0; color: #e65100;">
+                  <i class="fas fa-bullhorn"></i>
+                </div>
+                <div>Pengumuman</div>
+              </a>
+            </div>
+          </div>
         </div>
-      </aside>
+      </div>
     </div>
-
-    <div style="height:28px"></div>
   </div>
-
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-
-  <script>
-    /**
-     * Polling for recent submissions & pending count
-     * - recent submissions endpoint: dashboard.php?ajax=recent_submissions
-     * - pending count endpoint:     dashboard.php?ajax=pending_count
-     *
-     * Poll interval: 20 seconds (adjust if needed)
-     */
-    const POLL_INTERVAL = 20000;
-
-    async function fetchRecentSubmissions() {
-      try {
-        const res = await fetch(window.location.pathname + '?ajax=recent_submissions');
-        if (!res.ok) throw new Error('Network error');
-        const json = await res.json();
-        if (!json.success) return;
-        const rows = json.data;
-        const tbody = document.getElementById('recentSubmissionsTable');
-        if (!tbody) return; // nothing to update
-        tbody.innerHTML = '';
-        if (!rows || rows.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="6" class="text-center muted py-3">Belum ada submission.</td></tr>';
-          return;
-        }
-        rows.forEach((r, idx) => {
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-        <td>${idx + 1}</td>
-        <td>${escapeHtml(r.full_name || '-')}<div class="small-muted">${escapeHtml(r.class || '-')}</div></td>
-        <td class="sub-file">${escapeHtml(r.task_title || '—')}</td>
-        <td class="small-muted">${escapeHtml(formatDate(r.upload_time))}</td>
-        <td class="small-muted">${escapeHtml(capitalize(r.status || '-'))}</td>
-        <td>${r.file_path ? `<a class="link-btn" href="${escapeAttr(r.file_path)}" target="_blank">Download</a>` : `<a class="link-btn" href="manage_submissions.php?submission=${encodeURIComponent(r.submission_id)}">Lihat</a>`}</td>
-      `;
-          tbody.appendChild(tr);
-        });
-      } catch (err) {
-        console.error('fetchRecentSubmissions error', err);
-      }
-    }
-
-    async function fetchPendingCount() {
-      try {
-        const res = await fetch(window.location.pathname + '?ajax=pending_count');
-        if (!res.ok) throw new Error('Network error');
-        const json = await res.json();
-        if (!json.success) return;
-        const c = json.data.pending_count || 0;
-        document.getElementById('pendingCount').textContent = numberWithCommas(c);
-        document.getElementById('pendingCountLarge').textContent = numberWithCommas(c);
-      } catch (err) {
-        console.error('fetchPendingCount error', err);
-      }
-    }
-
-    function numberWithCommas(x) { return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
-    function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-    function formatDate(dt) { if (!dt) return '-'; try { const d = new Date(dt); return d.toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return dt; } }
-    function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-    function escapeAttr(s) { return String(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
-
-    // initial fetch & interval
-    fetchRecentSubmissions();
-    fetchPendingCount();
-    setInterval(fetchRecentSubmissions, POLL_INTERVAL);
-    setInterval(fetchPendingCount, POLL_INTERVAL);
-  </script>
 
   <?php require_once '../includes/footer.php'; ?>
 </body>

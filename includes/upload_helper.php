@@ -2,7 +2,7 @@
 require_once __DIR__ . '/../config/supabase.php';
 
 /**
- * Upload file to Supabase Storage
+ * Upload file to Supabase Storage OR fallback to local
  * 
  * @param array $file $_FILES['input_name']
  * @param string $userId User ID for unique filename
@@ -47,6 +47,7 @@ function uploadToSupabase($file, $userId)
         'Content-Type: ' . $file['type'],
         'x-upsert: true' // Overwrite if exists
     ]);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 10); // 10 second timeout
 
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -57,14 +58,37 @@ function uploadToSupabase($file, $userId)
         // Construct Public URL
         return SUPABASE_URL . '/storage/v1/object/public/' . SUPABASE_BUCKET . '/' . $filename;
     } else {
-        // Log detailed error for debugging
-        $errorMsg = "Upload Failed. HTTP Code: $httpCode. Curl Error: $curlError. Response: $response";
-        // Store in session for easy debugging if session is active
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            $_SESSION['error'] = $errorMsg;
-        }
-        return false;
+        // FALLBACK TO LOCAL UPLOAD
+        return uploadToLocal($file, $userId);
     }
+}
+
+/**
+ * Fallback: Upload to local server
+ */
+function uploadToLocal($file, $userId)
+{
+    // Create uploads directory if not exists
+    $uploadDir = __DIR__ . '/../uploads/avatars/';
+    if (!is_dir($uploadDir)) {
+        mkdir($uploadDir, 0777, true);
+    }
+
+    // Generate unique filename
+    $extension = pathinfo($file['name'], PATHINFO_EXTENSION);
+    $filename = 'avatar_' . $userId . '_' . time() . '.' . $extension;
+    $targetPath = $uploadDir . $filename;
+
+    // Move uploaded file
+    if (move_uploaded_file($file['tmp_name'], $targetPath)) {
+        // Return relative URL
+        return '../uploads/avatars/' . $filename;
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $_SESSION['error'] = "Gagal mengupload file ke server.";
+    }
+    return false;
 }
 
 /**

@@ -147,17 +147,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $_SESSION['success'] = "Password berhasil diubah!";
 
-                // PREPARE DATA FOR EMAIL (With new Password)
-                $stmtUser = $pdo->prepare("SELECT * FROM users WHERE id = ?");
-                $stmtUser->execute([$user_id]);
-                $userData = $stmtUser->fetch();
+                // Send password change notification email
+                if (!empty($user['email'])) {
+                    EmailHelper::sendPasswordChangeNotification(
+                        $user['email'],
+                        $user['full_name'],
+                        'student',
+                        $user_id
+                    );
+                }
 
-                $stmtStudent = $pdo->prepare("SELECT nis, class FROM students WHERE user_id = ?");
-                $stmtStudent->execute([$user_id]);
-                $studentData = $stmtStudent->fetch();
-                $fullData = array_merge($userData, $studentData ?: []);
-
-                // Email notification logic removed for reset
             } catch (PDOException $e) {
                 $_SESSION['error'] = "Gagal mengubah password: " . $e->getMessage();
             }
@@ -342,20 +341,7 @@ require_once '../includes/header.php';
             </a>
         </div>
 
-        <!-- Notification Alerts -->
-        <?php if (isset($_SESSION['success'])): ?>
-            <div class="alert alert-success border-0 shadow-sm mb-4" style="border-radius: 15px; padding: 15px 25px;">
-                <i class="fas fa-check-circle me-2"></i> <?= $_SESSION['success'];
-                unset($_SESSION['success']); ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['error'])): ?>
-            <div class="alert alert-danger border-0 shadow-sm mb-4" style="border-radius: 15px; padding: 15px 25px;">
-                <i class="fas fa-exclamation-triangle me-2"></i> <?= $_SESSION['error'];
-                unset($_SESSION['error']); ?>
-            </div>
-        <?php endif; ?>
+        <!-- Notification Alerts REMOVED (Handled by footer overlays) -->
 
         <div class="row">
             <!-- Left Info Card -->

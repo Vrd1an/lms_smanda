@@ -30,24 +30,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error_message = "Password dan konfirmasi password tidak cocok.";
     } else {
         try {
-            // Hash new password
-            $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-
-            // Update password
-            $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
-            $stmt->execute([$hashed_password, $_SESSION['reset_user_id']]);
-
-            // Clear all reset tokens for this user
-            $stmt = $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?");
+            // Fetch current password from database
+            $stmt = $pdo->prepare("SELECT password FROM users WHERE id = ?");
             $stmt->execute([$_SESSION['reset_user_id']]);
+            $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            // Clear session
-            unset($_SESSION['reset_token_id'], $_SESSION['reset_user_id'], $_SESSION['reset_token_expires'], $_SESSION['reset_email']);
+            // Check if new password is same as old password
+            if ($user && password_verify($new_password, $user['password'])) {
+                $error_message = "Password baru tidak boleh sama dengan password lama. Silakan gunakan password yang berbeda.";
+            } else {
+                // Hash new password
+                $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
 
-            // Set success message and redirect
-            $_SESSION['password_reset_success'] = true;
-            header("Location: login.php");
-            exit();
+                // Update password
+                $stmt = $pdo->prepare("UPDATE users SET password = ? WHERE id = ?");
+                $stmt->execute([$hashed_password, $_SESSION['reset_user_id']]);
+
+                // Clear all reset tokens for this user
+                $stmt = $pdo->prepare("DELETE FROM password_reset_tokens WHERE user_id = ?");
+                $stmt->execute([$_SESSION['reset_user_id']]);
+
+                // Clear session
+                unset($_SESSION['reset_token_id'], $_SESSION['reset_user_id'], $_SESSION['reset_token_expires'], $_SESSION['reset_email']);
+
+                // Set success message and redirect
+                $_SESSION['password_reset_success'] = true;
+                header("Location: login.php");
+                exit();
+            }
 
         } catch (PDOException $e) {
             $error_message = "Terjadi kesalahan. Silakan coba lagi.";

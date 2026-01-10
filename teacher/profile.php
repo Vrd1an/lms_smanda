@@ -147,7 +147,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $_SESSION['success'] = "Password berhasil diubah!";
 
-                // PREPARE DATA FOR EMAIL (With new Password)
+                // Send password change notification email
+                if (!empty($user['email'])) {
+                    EmailHelper::sendPasswordChangeNotification(
+                        $user['email'],
+                        $user['full_name'],
+                        'teacher',
+                        $user_id
+                    );
+                }
                 $stmtUser = $pdo->prepare("SELECT * FROM users WHERE id = ?");
                 $stmtUser->execute([$user_id]);
                 $userData = $stmtUser->fetch();
@@ -355,20 +363,7 @@ require_once '../includes/header.php';
             </a>
         </div>
 
-        <!-- Notification Alerts -->
-        <?php if (isset($_SESSION['success'])): ?>
-            <div class="alert alert-success border-0 shadow-sm mb-4" style="border-radius: 15px;">
-                <i class="fas fa-check-circle me-2"></i> <?= $_SESSION['success'];
-                unset($_SESSION['success']); ?>
-            </div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['error'])): ?>
-            <div class="alert alert-danger border-0 shadow-sm mb-4" style="border-radius: 15px;">
-                <i class="fas fa-exclamation-circle me-2"></i> <?= $_SESSION['error'];
-                unset($_SESSION['error']); ?>
-            </div>
-        <?php endif; ?>
+        <!-- Notification Alerts REMOVED (Handled by footer overlays) -->
 
         <div class="row g-4">
             <div class="col-lg-4">

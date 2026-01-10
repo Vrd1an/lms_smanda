@@ -11,7 +11,7 @@ $student_id = $_SESSION['user_id'];
 
 // Get assignments with submission status
 $stmt = $pdo->prepare("
-    SELECT a.*, c.title as course_title, s.id as submission_id, s.score, s.submitted_at 
+    SELECT a.*, c.course_name as course_title, s.id as submission_id, s.score, s.submitted_at 
     FROM assignments a 
     JOIN enrollments e ON a.course_id = e.course_id 
     JOIN courses c ON a.course_id = c.id 

@@ -233,21 +233,7 @@ require_once '../includes/header.php';
         </a>
     </div>
 
-    <?php if (isset($_SESSION['success'])): ?>
-        <div class="alert alert-success border-0 shadow-sm mb-4"
-            style="border-radius: 15px; background: #dcfce7; color: #166534;">
-            <i class="fas fa-check-circle me-2"></i> <?= $_SESSION['success'];
-            unset($_SESSION['success']); ?>
-        </div>
-    <?php endif; ?>
-
-    <?php if (isset($_SESSION['error'])): ?>
-        <div class="alert alert-danger border-0 shadow-sm mb-4"
-            style="border-radius: 15px; background: #fee2e2; color: #991b1b;">
-            <i class="fas fa-exclamation-triangle me-2"></i> <?= $_SESSION['error'];
-            unset($_SESSION['error']); ?>
-        </div>
-    <?php endif; ?>
+    <!-- FLASH MESSAGES REMOVED (Handled by footer overlays) -->
 
     <div class="course-grid">
         <?php if (count($courses) > 0): ?>
@@ -275,8 +261,7 @@ require_once '../includes/header.php';
                                 style="background: #ecfeff; color: #0891b2; border: 1px solid #cffafe;">
                                 <i class="fas fa-user-plus"></i> Tambah Siswa
                             </a>
-                            <form method="POST"
-                                onsubmit="return confirm('Apakah Anda yakin ingin menghapus mata pelajaran ini?');">
+                            <form method="POST" class="delete-course-form">
                                 <input type="hidden" name="course_id" value="<?= $course['id'] ?>">
                                 <button type="submit" name="delete_course"
                                     class="btn-premium-action btn-danger-soft border-0 w-100">

@@ -121,6 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             width: 100%;
             max-width: 450px;
             transform: translateY(-40px);
+            position: relative;
+            /* Untuk contain overlay */
         }
 
         .flip-card {
@@ -289,6 +291,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         /* ===== OVERLAY NOTIFICATION ===== */
         .overlay-notification {
             position: fixed;
+            /* Fullscreen overlay */
             top: 0;
             left: 0;
             width: 100%;
@@ -310,13 +313,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         .notification-content {
             background: linear-gradient(135deg, #3498db, #2c3e50);
-            padding: 40px 60px;
+            padding: 25px 30px;
             border-radius: 16px;
             text-align: center;
             box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
-            transform: scale(0.9);
-            transition: transform 0.3s ease;
-            max-width: 90%;
+            position: absolute;
+        }
+
+        width: 100%;
+        max-width: 450px;
+        /* fallback */
+
+        /* supaya kiri kanan pas */
+        box-sizing: border-box;
+        }
+
+
+
+        /* Pastikan benar-benar center */
+        .overlay-notification {
+            display: flex;
+            justify-content: center;
+            align-items: center;
         }
 
         .overlay-notification.active .notification-content {
@@ -399,7 +417,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <body>
     <div class="background-image"></div>
 
-    <!-- Overlay Notification untuk Error Login -->
+    <!-- Overlay Notification untuk Error Login (Fullscreen) -->
     <div class="overlay-notification error-overlay" id="errorOverlay" <?php echo $showErrorOverlay ? 'style="display: flex; opacity: 1; visibility: visible;"' : ''; ?>>
         <div class="notification-content">
             <h3>❌ Login Gagal!</h3>
@@ -407,12 +425,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 
+    <!-- Overlay Notification untuk Password Reset Success (Fullscreen) -->
+    <div class="overlay-notification" id="successOverlay"
+        style="display: <?= $showSuccessMessage ? 'flex' : 'none' ?>; opacity: <?= $showSuccessMessage ? '1' : '0' ?>; visibility: <?= $showSuccessMessage ? 'visible' : 'hidden' ?>;">
+        <div class="notification-content" style="background: linear-gradient(135deg, #1cc88a, #17a673);">
+            <h3>✅ Password Berhasil Direset!</h3>
+            <p>Anda sekarang bisa login dengan password baru Anda.<br>Silakan masukkan kredensial untuk melanjutkan.</p>
+        </div>
+    </div>
+
+
     <div class="flip-wrapper">
         <div id="flipCard" class="flip-card <?= $activeRole === 'teacher' ? 'flipped' : '' ?>">
 
             <!-- ================= FRONT : SISWA ================= -->
             <div class="card-face">
-                <div class="login-container">
+                <div class="login-container" id="loginBox">
                     <div class="school-logo">
                         <img src="https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png">
                         <div class="school-name">SMAN 2 CIANJUR</div>
@@ -510,6 +538,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script>
+
+        function positionNotification() {
+            const card = document.getElementById('loginCard');
+            const notif = document.querySelector('.notification-content');
+
+            if (!card || !notif) return;
+
+            const rect = card.getBoundingClientRect();
+
+            notif.style.left = rect.left + (rect.width / 2) + 'px';
+            notif.style.top = rect.top + 120 + 'px'; // sedikit turun biar pas
+            notif.style.transform = 'translateX(-50%)';
+        }
+
+        // jalankan ketika muncul popup
+        setTimeout(positionNotification, 50);
+        window.addEventListener('resize', positionNotification);
+
+
         function showRoleSwitchOverlay() {
             // Buat overlay element secara dinamis
             const overlay = document.createElement('div');
@@ -518,16 +565,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             overlay.style.display = 'flex';
 
             const flipCard = document.getElementById('flipCard');
+            const flipWrapper = document.querySelector('.flip-wrapper'); // Dapatkan flip-wrapper
             const isFlipped = flipCard.classList.contains('flipped');
             const newRole = isFlipped ? 'Siswa' : 'Guru & Admin';
 
-            overlay.innerHTML = `
-                <div class="notification-content">
-                    <h3>Mengganti Mode Login</h3>
-                    <p>Sedang beralih ke mode <span id="notificationRole">${newRole}</span>...</p>
-                </div>
-            `;
+            const loginBox = document.getElementById('loginBox');
+            const loginWidth = loginBox.offsetWidth;
 
+            overlay.innerHTML = `
+    <div class="notification-content" style="max-width:${loginWidth}px;">
+        <h3>Mengganti Mode Login</h3>
+        <p>Sedang beralih ke mode <span id="notificationRole">${newRole}</span>...</p>
+    </div>
+`;
+
+
+            // Append ke body untuk fullscreen overlay
             document.body.appendChild(overlay);
 
             // Trigger reflow untuk memastikan transisi berjalan
@@ -555,8 +608,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Fungsi untuk menampilkan error overlay jika ada error login
         document.addEventListener('DOMContentLoaded', function () {
             const errorOverlay = document.getElementById('errorOverlay');
+            const successOverlay = document.getElementById('successOverlay');
 
-            // Jika error overlay sudah aktif (karena PHP), tunggu beberapa detik lalu sembunyikan
+            // Handle error overlay
             if (errorOverlay.classList.contains('active') || errorOverlay.style.display === 'flex') {
                 setTimeout(() => {
                     errorOverlay.style.opacity = '0';
@@ -564,7 +618,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     setTimeout(() => {
                         errorOverlay.style.display = 'none';
                     }, 300);
-                }, 2000); // Tampilkan error selama 3 detik
+                }, 2000);
+            }
+
+            // Handle success overlay
+            if (successOverlay && successOverlay.style.display === 'flex') {
+                setTimeout(() => {
+                    successOverlay.style.opacity = '0';
+                    successOverlay.style.visibility = 'hidden';
+                    setTimeout(() => {
+                        successOverlay.style.display = 'none';
+                    }, 300);
+                }, 3000); // Tampilkan success selama 3 detik
             }
 
             // Sembunyikan error overlay jika diklik
@@ -575,6 +640,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     this.style.display = 'none';
                 }, 300);
             });
+
+            // Sembunyikan success overlay jika diklik
+            if (successOverlay) {
+                successOverlay.addEventListener('click', function () {
+                    this.style.opacity = '0';
+                    this.style.visibility = 'hidden';
+                    setTimeout(() => {
+                        this.style.display = 'none';
+                    }, 300);
+                });
+            }
         });
 
         // Toggle password visibility

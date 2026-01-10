@@ -62,6 +62,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['attendance_id'])) {
         ");
         $stmt->execute([$attendance_id, $student_id]);
 
+        $record_id = $pdo->lastInsertId();
+        require_once '../includes/NotificationHelper.php';
+        NotificationHelper::init($pdo);
+        NotificationHelper::notifyTeacherAttendance($record_id);
+
         $_SESSION['success'] = "Absensi berhasil direkam.";
     }
 
@@ -609,16 +614,7 @@ require_once '../includes/header.php';
             </div>
         </div>
 
-        <!-- FLASH MESSAGE -->
-        <?php if (isset($_SESSION['success'])): ?>
-            <div class="alert alert-success"><?php echo $_SESSION['success'];
-            unset($_SESSION['success']); ?></div>
-        <?php endif; ?>
-
-        <?php if (isset($_SESSION['error'])): ?>
-            <div class="alert alert-danger"><?php echo $_SESSION['error'];
-            unset($_SESSION['error']); ?></div>
-        <?php endif; ?>
+        <!-- FLASH MESSAGES REMOVED (Handled by footer overlays) -->
 
         <!-- MEETING LIST -->
         <?php if (count($meetings) > 0): ?>
@@ -1010,7 +1006,26 @@ require_once '../includes/header.php';
 
             // Fungsi untuk mengirim absensi via AJAX
             async function submitAttendance(attendanceId) {
-                if (!confirm('Yakin ingin absen sekarang?')) return;
+                const result = await Swal.fire({
+                    title: 'Konfirmasi Kehadiran',
+                    text: 'Yakin ingin absen sekarang?',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, Absen Sekarang',
+                    cancelButtonText: 'Batal',
+                    reverseButtons: true
+                });
+
+                if (!result.isConfirmed) return;
+
+                Swal.fire({
+                    title: 'Memproses...',
+                    text: 'Mohon tunggu sebentar',
+                    allowOutsideClick: false,
+                    didOpen: () => {
+                        Swal.showLoading();
+                    }
+                });
 
                 try {
                     const response = await fetch('../api/submit_attendance.php', {
@@ -1023,25 +1038,30 @@ require_once '../includes/header.php';
                     const data = await response.json();
 
                     if (data.success) {
-                        alert(data.message);
-                        // Update status lokal agar UI langsung berubah tanpa nunggu polling
-                        const meetingCard = document.querySelector(`[data-attendance-id="${attendanceId}"]`) ||
-                            document.querySelector(`form input[value="${attendanceId}"]`)?.closest('.meeting-card');
+                        await Swal.fire({
+                            title: 'Berhasil!',
+                            text: data.message,
+                            icon: 'success',
+                            timer: 2000,
+                            showConfirmButton: false
+                        });
 
-                        // Cari element has-attended dan set ke true
-                        const hasAttendedElement = document.querySelector(`[data-meeting-number] span[data-has-attended]`);
-                        // Note: actual selection might need to be more specific to the meeting
-
-                        // Cara terbaik: reload atau trigger polling segera
                         checkAttendanceStatus();
-                        // reload page for simplicity and clearing countdown permanently
                         location.reload();
                     } else {
-                        alert(data.error);
+                        Swal.fire({
+                            title: 'Gagal!',
+                            text: data.error,
+                            icon: 'error'
+                        });
                     }
                 } catch (error) {
                     console.error('Error submitting attendance:', error);
-                    alert('Terjadi kesalahan saat melakukan absensi.');
+                    Swal.fire({
+                        title: 'Error!',
+                        text: 'Terjadi kesalahan saat melakukan absensi.',
+                        icon: 'error'
+                    });
                 }
             }
 

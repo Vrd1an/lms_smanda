@@ -10,9 +10,9 @@ class EmailHelper
     // KONFIGURASI SMTP
     // PENTING: Ganti dengan App Password Gmail Anda
     // PENTING: Ganti dengan App Password Gmail Anda
-    private static $SMTP_HOST = 'tls://smtp.gmail.com'; // Memaksa transport TLS
+    private static $SMTP_HOST = 'smtp.gmail.com'; // Memaksa transport TLS
     private static $SMTP_USER = 'elmsmanda121@gmail.com';
-    private static $SMTP_PASS = 'ppjtxykegbnpyhwq'; // Spasi dihapus
+    private static $SMTP_PASS = 'zdvcvzjszecpudyt'; // Spasi dihapus
     private static $SMTP_PORT = 587; // Ubah ke 587 (TLS)
     private static $SENDER_NAME = 'LMS SMAN 2 Cianjur';
 
@@ -23,9 +23,9 @@ class EmailHelper
     {
         $mail = new PHPMailer(true);
         try {
-            // DEBUG MODE AKTIF
-            $mail->SMTPDebug = 3;
-            $mail->Debugoutput = 'html';
+            // DEBUG MODE: Matikan untuk production agar redirect berfungsi
+            // $mail->SMTPDebug = 3; 
+            // $mail->Debugoutput = 'html';
 
             $mail->isSMTP();
             $mail->Host = self::$SMTP_HOST;
@@ -33,9 +33,9 @@ class EmailHelper
             $mail->Username = self::$SMTP_USER;
             $mail->Password = self::$SMTP_PASS;
 
-            // Konfigurasi TLS Port 587 (Lebih stabil di XAMPP/Local)
-            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port = self::$SMTP_PORT;
+            // PORT + ENKRIPSI
+            $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS; // 465
+            $mail->Port = 587;
 
             // Timeout agar tidak hang
             $mail->Timeout = 15;
@@ -86,8 +86,9 @@ class EmailHelper
         return "
         <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e3e6f0; border-radius: 10px; background-color: #ffffff;'>
             <div style='text-align: center; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 2px solid #4e73df;'>
-                <h2 style='color: #4e73df; margin: 0;'>$title</h2>
-                <p style='color: #858796; margin: 5px 0 0;'>LMS SMAN 2 Cianjur</p>
+                <img src='https://ucarecdn.com/6435094b-15ca-4660-998f-3c27eefcdca4/logoremovebgpreview.png' alt='Logo SMAN 2 Cianjur' style='width: 80px; height: 80px; margin-bottom: 10px;'>
+                <h2 style='color: #4e73df; margin: 10px 0 5px;'>$title</h2>
+                <p style='color: #858796; margin: 5px 0 0; font-weight: 600;'>LMS SMAN 2 Cianjur</p>
             </div>
             
             <div style='padding: 10px; color: #5a5c69; line-height: 1.6;'>
@@ -100,6 +101,143 @@ class EmailHelper
             </div>
         </div>
         ";
+    }
+
+    /**
+     * Send Password Change Notification
+     */
+    public static function sendPasswordChangeNotification($userEmail, $userName, $userRole, $userId = null)
+    {
+        $mail = self::getMailer();
+        $status = 'failed';
+        $error = null;
+
+        if ($mail) {
+            try {
+                $mail->addAddress($userEmail, $userName);
+                $subject = "Password Anda Telah Diubah";
+                $mail->Subject = $subject;
+
+                $timestamp = date('d F Y, H:i');
+                $content = "
+                    <p>Halo <strong>$userName</strong>,</p>
+                    <p>Kami memberitahukan bahwa password akun Anda telah berhasil diubah.</p>
+                    
+                    <div style='background-color: #fff3cd; padding: 15px; border-left: 4px solid #f6c23e; margin: 20px 0;'>
+                        <strong style='color: #856404;'>⚠️ Informasi Perubahan:</strong><br>
+                        <span style='color: #856404;'>Waktu: $timestamp</span><br>
+                        <span style='color: #856404;'>Role: " . ucfirst($userRole) . "</span>
+                    </div>
+
+                    <p><strong>Jika Anda TIDAK melakukan perubahan ini:</strong></p>
+                    <ul style='color: #e74a3b;'>
+                        <li>Segera hubungi admin</li>
+                        <li>Lakukan reset password melalui halaman login</li>
+                    </ul>
+
+                    <p>Jika Anda yang melakukan perubahan, abaikan email ini.</p>
+                    
+                    <div style='text-align: center; margin-top: 20px;'>
+                        <a href='http://localhost/lms/login.php' style='background-color: #4e73df; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-weight: bold;'>Login Sekarang</a>
+                    </div>
+                ";
+
+                $mail->Body = self::getEmailTemplate("Password Diubah", $content);
+                $mail->AltBody = "Password akun Anda telah diubah pada $timestamp. Jika bukan Anda, segera hubungi admin.";
+
+                $mail->send();
+                $status = 'sent';
+            } catch (Exception $e) {
+                $error = $mail->ErrorInfo;
+            }
+        } else {
+            $error = "Mailer initialization failed";
+        }
+
+        self::logNotification($userId, $userEmail, 'password_change', $subject, $status, $error, 'user', $userId);
+        return $status === 'sent';
+    }
+
+    /**
+     * Send Welcome Email with Account Credentials
+     */
+    public static function sendWelcomeEmail($userEmail, $userName, $username, $plainPassword, $userRole, $userId = null)
+    {
+        $mail = self::getMailer();
+        $status = 'failed';
+        $error = null;
+
+        if ($mail) {
+            try {
+                $mail->addAddress($userEmail, $userName);
+                $subject = "Selamat Datang di LMS SMAN 2 Cianjur!";
+                $mail->Subject = $subject;
+
+                $roleIndo = $userRole === 'student' ? 'Siswa' : ($userRole === 'teacher' ? 'Guru' : 'Admin');
+                $loginUrl = 'http://localhost/lms/login.php';
+
+                $content = "
+                    <p>Halo <strong>$userName</strong>,</p>
+                    <p>Selamat datang di <strong>LMS SMAN 2 Cianjur</strong>! Akun Anda sebagai <strong>$roleIndo</strong> telah berhasil dibuat.</p>
+                    
+                    <div style='background-color: #e8f4fd; padding: 20px; border-left: 4px solid #4e73df; margin: 20px 0;'>
+                        <h3 style='color: #4e73df; margin-top: 0;'>📋 Informasi Akun Anda:</h3>
+                        <table style='width: 100%; border-collapse: collapse;'>
+                            <tr>
+                                <td style='padding: 8px 0; color: #5a5c69; font-weight: 600;'>Nama Lengkap:</td>
+                                <td style='padding: 8px 0; color: #2d3748; font-weight: 700;'>$userName</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 8px 0; color: #5a5c69; font-weight: 600;'>Email:</td>
+                                <td style='padding: 8px 0; color: #2d3748; font-weight: 700;'>$userEmail</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 8px 0; color: #5a5c69; font-weight: 600;'>Username:</td>
+                                <td style='padding: 8px 0; color: #2d3748; font-weight: 700;'>$username</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 8px 0; color: #5a5c69; font-weight: 600;'>Password:</td>
+                                <td style='padding: 8px 0; color: #e74a3b; font-weight: 700; font-family: monospace;'>$plainPassword</td>
+                            </tr>
+                            <tr>
+                                <td style='padding: 8px 0; color: #5a5c69; font-weight: 600;'>Role:</td>
+                                <td style='padding: 8px 0; color: #2d3748; font-weight: 700;'>$roleIndo</td>
+                            </tr>
+                        </table>
+                    </div>
+
+                    <div style='background-color: #fff3cd; padding: 15px; border-left: 4px solid #f6c23e; margin: 20px 0;'>
+                        <strong style='color: #856404;'>⚠️ Penting untuk Keamanan:</strong><br>
+                        <ul style='color: #856404; margin: 10px 0;'>
+                            <li>Simpan password ini dengan aman</li>
+                            <li>Segera ganti password setelah login pertama</li>
+                            <li>Jangan share password ke siapa pun</li>
+                        </ul>
+                    </div>
+
+                    <p>Anda dapat login sekarang menggunakan kredensial di atas.</p>
+                    
+                    <div style='text-align: center; margin-top: 20px;'>
+                        <a href='$loginUrl' style='background-color: #4e73df; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;'>Login Sekarang</a>
+                    </div>
+
+                    <p style='margin-top: 20px; color: #718096; font-size: 14px;'>Jika Anda mengalami kesulitan, hubungi admin sekolah.</p>
+                ";
+
+                $mail->Body = self::getEmailTemplate("Akun Anda Telah Dibuat", $content);
+                $mail->AltBody = "Akun LMS Anda telah dibuat. Username: $username, Password: $plainPassword. Login di: $loginUrl";
+
+                $mail->send();
+                $status = 'sent';
+            } catch (Exception $e) {
+                $error = $mail->ErrorInfo;
+            }
+        } else {
+            $error = "Mailer initialization failed";
+        }
+
+        self::logNotification($userId, $userEmail, 'account_creation', $subject, $status, $error, 'user', $userId);
+        return $status === 'sent';
     }
 
     /**

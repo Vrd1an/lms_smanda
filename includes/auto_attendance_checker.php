@@ -43,22 +43,44 @@ try {
             $should_be_open = true;
         }
 
-        // Update jika status berbeda dengan yang seharusnya
+        // 1. Auto OPEN - waktu sudah tiba
         if ($should_be_open && $current_status == 0) {
-            // Auto OPEN - waktu sudah tiba
             $update = $pdo->prepare("UPDATE attendances SET is_open = 1 WHERE id = ?");
             $update->execute([$attendance_id]);
 
-            // Log untuk debugging (optional)
+            require_once __DIR__ . '/NotificationHelper.php';
+            NotificationHelper::init($pdo);
+            NotificationHelper::notifyAttendanceOpened($attendance_id);
+
             error_log("Auto-opened attendance ID: $attendance_id at " . $now->format('Y-m-d H:i:s'));
 
+            // 2. Auto CLOSE - waktu sudah lewat
         } elseif (!$should_be_open && $current_status == 1 && $now > $end_datetime) {
-            // Auto CLOSE - waktu sudah lewat
             $update = $pdo->prepare("UPDATE attendances SET is_open = 0 WHERE id = ?");
             $update->execute([$attendance_id]);
 
-            // Log untuk debugging (optional)
+            require_once __DIR__ . '/NotificationHelper.php';
+            NotificationHelper::init($pdo);
+            NotificationHelper::notifyAttendanceEnded($attendance_id);
+
             error_log("Auto-closed attendance ID: $attendance_id at " . $now->format('Y-m-d H:i:s'));
+        }
+
+        // 3. Optional: Closing Soon Reminder (Trigger if < 15 mins left and within open range)
+        if ($should_be_open && $current_status == 1) {
+            $diff = $now->diff($end_datetime);
+            $minutes_left = ($diff->days * 24 * 60) + ($diff->h * 60) + $diff->i;
+
+            if ($minutes_left > 0 && $minutes_left <= 15) {
+                // Check if already notified via log to avoid spamming
+                $checkLog = $pdo->prepare("SELECT id FROM notifications_log WHERE related_id = ? AND related_type = 'attendance' AND notification_type = 'attendance_closing'");
+                $checkLog->execute([$attendance_id]);
+                if (!$checkLog->fetch()) {
+                    require_once __DIR__ . '/NotificationHelper.php';
+                    NotificationHelper::init($pdo);
+                    NotificationHelper::notifyAttendanceClosingSoon($attendance_id, $minutes_left);
+                }
+            }
         }
     }
 
