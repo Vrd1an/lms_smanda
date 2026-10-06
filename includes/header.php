@@ -834,7 +834,7 @@ require_once __DIR__ . '/auth_check.php';
                 </a>
 
                 <!-- ================= LOGOUT ================= -->
-                <a href="/lms/auth/logout.php" class="logout-btn">
+                <a href="../auth/logout.php" class="logout-btn">
                     <i class="fas fa-sign-out-alt"></i>
                     Logout
                 </a>
